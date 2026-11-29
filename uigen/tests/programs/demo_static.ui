@@ -1,0 +1,4 @@
+let suffix : String = " <ready> & waiting"
+let format : Int -> String = fn (n : Int) -> (show n) ^ suffix
+let label : String = format 12
+render column [row []; text label]

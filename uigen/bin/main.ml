@@ -8,7 +8,6 @@ let rec string_of_value = function
   | Eval.VClosure _ -> "<function>"
   | Eval.VUI ui -> string_of_ui ui
   | Eval.VNode id -> Printf.sprintf "<node %d>" id
-  | Eval.VBuiltin _ -> "<function>"
   | Eval.VList values -> "[" ^ String.concat "; " (List.map string_of_value values) ^ "]"
 
 and string_of_ui = function
@@ -44,11 +43,11 @@ let string_of_error = function
 
 let evaluate program =
   let rec declarations environment = function
-    | [] -> Eval.eval environment program.Ast.render |> Result.map_error string_of_error
+    | [] -> Eval.eval_with_builtins Construct.pure_builtin environment program.Ast.render |> Result.map_error string_of_error
     | Ast.Event_declaration (name, _) :: _ ->
-        Error ("event declaration " ^ name ^ " is unsupported: reactive execution is not implemented")
+        Error ("event declaration " ^ name ^ " is unsupported in eval mode")
     | Ast.Let (name, _, expression) :: rest ->
-        (match Eval.eval environment expression with
+        (match Eval.eval_with_builtins Construct.pure_builtin environment expression with
          | Error error -> Error (string_of_error error)
          | Ok value -> declarations ((name, value) :: environment) rest)
   in
@@ -134,7 +133,7 @@ let parse_declarations source text =
   in
   let parse_text text =
     try Some (Parser.program Lexer.token (Lexing.from_string text))
-    with Parsing.Parse_error | Lexer.Error _ -> None
+    with Parsing.Parse_error | Lexer.Error _ | Ast.Integer_out_of_range _ -> None
   in
   let length = String.length text in
   let cache = Hashtbl.create 16 in
@@ -175,7 +174,120 @@ let read_all channel =
   in
   read ()
 
-let run mode source channel =
+let escape s =
+  let buffer = Buffer.create (String.length s) in
+  String.iter (function
+    | '&' -> Buffer.add_string buffer "&amp;"
+    | '<' -> Buffer.add_string buffer "&lt;"
+    | '>' -> Buffer.add_string buffer "&gt;"
+    | '"' -> Buffer.add_string buffer "&quot;"
+    | '\'' -> Buffer.add_string buffer "&#39;"
+    | '\n' -> Buffer.add_string buffer "&#10;"
+    | '\r' -> Buffer.add_string buffer "&#13;"
+    | c -> Buffer.add_char buffer c) s;
+  Buffer.contents buffer
+
+let render ~pretty graph ui =
+  let rec html level ui =
+    let indent = if pretty then String.make (level * 2) ' ' else "" in
+    match ui with
+    | Eval.UIText s -> indent ^ "<span>" ^ escape s ^ "</span>"
+    | Eval.UIButton (s,id) ->
+        let name = match Construct.find_node graph id with
+          | Some { kind = Construct.Source (name, _); _ } -> name
+          | _ -> raise (Construct.Runtime_error "button source missing") in
+        indent ^ "<button data-on=\"" ^ escape name ^ "\">" ^ escape s ^ "</button>"
+    | Eval.UIDyn id ->
+        (match Construct.find_node graph id with
+         | Some { contents = Construct.Value (Eval.VUI ui); _ } -> html level ui
+         | _ -> raise (Construct.Runtime_error "invalid dynamic UI"))
+    | Eval.UIColumn items -> container level "column" items
+    | Eval.UIRow items -> container level "row" items
+  and container level kind items =
+    let indent = if pretty then String.make (level * 2) ' ' else "" in
+    let opening = indent ^ "<div class=\"" ^ kind ^ "\">" in
+    match items with
+    | [] -> opening ^ "</div>"
+    | _ ->
+        let separator = if pretty then "\n" else "" in
+        opening ^ separator ^ String.concat separator (List.map (html (level + 1)) items) ^ separator ^ indent ^ "</div>"
+  in html 0 ui
+
+let event_line graph line =
+  let lexbuf = Lexing.from_string line in
+  let next () =
+    let token = Lexer.token lexbuf in
+    token, Lexing.lexeme_start lexbuf, Lexing.lexeme_end lexbuf in
+  let error text = Error text in
+  let rec items seen result (token, _, finish) =
+    match token with
+    | Parser.EOF -> Ok (List.rev result)
+    | Parser.IDENTIFIER name ->
+        if List.mem name seen then error ("duplicate event: " ^ name)
+        else (match Construct.find_source graph name with
+          | None -> error ("unknown event: " ^ name)
+          | Some source ->
+              let following = next () in
+              let payload, after = match following with
+                | Parser.ASSIGN, eq_start, eq_end when eq_start = finish ->
+                    let tok, lit_start, lit_end = next () in
+                    if lit_start <> eq_end && not (match tok with Parser.STRING _ -> eq_end < String.length line && line.[eq_end] = '"' | _ -> false) then raise (Failure "missing payload");
+                    (match tok with
+                     | Parser.INTEGER n -> Eval.VInt n, next ()
+                     | Parser.MINUS ->
+                         let tok, neg_start, _ = next () in
+                         if neg_start <> lit_end then raise (Failure "malformed integer");
+                         (match tok with
+                          | Parser.INTEGER n -> Eval.VInt (-n), next ()
+                          | Parser.MIN_MAG -> Eval.VInt min_int, next ()
+                          | _ -> raise (Failure "malformed integer"))
+                     | Parser.MIN_MAG -> raise (Failure "Integer out of range: 4611686018427387904")
+                     | Parser.TRUE -> Eval.VBool true, next ()
+                     | Parser.FALSE -> Eval.VBool false, next ()
+                     | Parser.STRING s -> Eval.VString s, next ()
+                     | Parser.LPAREN ->
+                         let tok, pos, _ = next () in
+                         if tok <> Parser.RPAREN || pos <> lit_end then raise (Failure "malformed Unit payload");
+                         Eval.VUnit, next ()
+                     | _ -> raise (Failure "malformed payload"))
+                | _ when source.payload_type = Ast.Unit -> Eval.VUnit, following
+                | _ -> raise (Failure "missing payload") in
+              let typ = match payload with
+                | Eval.VInt _ -> Ast.Int | Eval.VBool _ -> Ast.Bool
+                | Eval.VString _ -> Ast.String | Eval.VUnit -> Ast.Unit
+                | _ -> assert false in
+              if typ <> source.payload_type then error ("wrong payload type: " ^ name)
+              else let _, after_start, _ = after in
+                if after_start < String.length line && after_start > 0 &&
+                   not (List.mem line.[after_start - 1] [' '; '\t'; '\r'; '\n']) then
+                  error "event items must be separated by spaces"
+                else items (name::seen) ((source.id,payload)::result) after)
+    | _ -> error "malformed event item"
+  in
+  try items [] [] (next ()) with Lexer.Error message | Failure message -> Error message
+
+let run_frames source_has_file construction =
+  let graph = ref (Construct.initialize construction) in
+  let ui = match construction.Construct.value with
+    | Eval.VUI ui -> ui | _ -> raise (Construct.Runtime_error "render is not UI") in
+  let previous = ref (render ~pretty:false !graph ui) in
+  let tick = ref 0 in
+  let print () = Printf.printf "<!-- tick %d -->\n%s\n%!" !tick (render ~pretty:true !graph ui) in
+  print ();
+  if source_has_file then
+    (try while true do
+      let line = input_line stdin in
+      match event_line !graph line with
+      | Error message -> prerr_endline ("Event error: " ^ message)
+      | Ok occurrences ->
+          incr tick;
+          graph := Construct.tick !graph occurrences;
+          let frame = render ~pretty:false !graph ui in
+          if frame <> !previous then (print (); previous := frame)
+    done with End_of_file -> ());
+  0
+
+let run mode ~source_has_file source channel =
   let text = read_all channel in
   let lexbuf = Lexing.from_string text in
   Lexing.set_filename lexbuf source;
@@ -187,21 +299,28 @@ let run mode source channel =
         | Some program -> program
         | None -> raise Parsing.Parse_error
     in
-    (match mode with
-     | Construct -> construct program
-     | Eval ->
-         (match evaluate program with
-          | Ok value -> print_endline (string_of_value value); 0
-          | Error message -> prerr_endline ("Evaluation error: " ^ message); 1)
-     | Auto ->
-         let graph = List.exists (function Ast.Event_declaration _ -> true | _ -> false)
-             program.Ast.declarations in
-         construct ~graph program)
+    (match Check.check ~require_ui:(mode = Auto) program with
+     | Error message -> prerr_endline ("Type or syntax error: " ^ message); 1
+     | Ok _ ->
+       match mode with
+       | Construct -> construct program
+       | Eval ->
+           (match evaluate program with
+            | Ok value -> print_endline (string_of_value value); 0
+            | Error message -> prerr_endline ("Evaluation error: " ^ message); 1)
+       | Auto ->
+           (match Construct.run program with
+            | Ok construction -> run_frames source_has_file construction
+            | Error (Construct.Duplicate_source name) -> prerr_endline ("duplicate event: " ^ name); 1
+            | Error (Construct.Evaluation_error error) -> prerr_endline ("Construction error: " ^ string_of_error error); 1))
   with
+  | Ast.Integer_out_of_range value ->
+      Printf.eprintf "%s: lexical error: Integer out of range: %s\n" (location lexbuf) value; 1
   | Lexer.Error message ->
       Printf.eprintf "%s: lexical error: %s\n" (location lexbuf) message; 1
   | Lexical_error_at (where, message) ->
       Printf.eprintf "%s: lexical error: %s\n" where message; 1
+  | Construct.Runtime_error message -> prerr_endline ("Internal error: " ^ message); 1
   | Parsing.Parse_error ->
       Printf.eprintf "%s: syntax error\n" (location lexbuf); 1
 
@@ -230,12 +349,12 @@ let main () =
   | Some (mode, path) ->
     let mode = Option.value mode ~default:Auto in
     match path with
-    | None -> run mode "<stdin>" stdin
+    | None -> run mode ~source_has_file:false "<stdin>" stdin
     | Some path ->
       (try
          let channel = open_in path in
          Fun.protect ~finally:(fun () -> close_in_noerr channel)
-           (fun () -> run mode path channel)
+           (fun () -> run mode ~source_has_file:true path channel)
        with Sys_error message -> prerr_endline message; 1)
 
 let () =

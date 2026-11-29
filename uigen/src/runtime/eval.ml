@@ -10,7 +10,6 @@ type value =
   | VList of value list
   | VUI of ui
   | VNode of int
-  | VBuiltin of builtin * value list
 and ui = UIText of string | UIButton of string * int | UIColumn of ui list | UIRow of ui list | UIDyn of int
 and environment = (string * value) list
 
@@ -40,19 +39,29 @@ let eval_binary op left right =
   | Equal, VString x, VString y -> Ok (VBool (x = y))
   | _ -> Error (Invalid_operands (op, left, right))
 
-let builtin_arity = function
-  | Show | Text | Column | Row | Dyn -> 1
-  | Button | Map | MapE | FilterE | Hold -> 2
-  | Map2 | MergeWith | Fold | Snapshot -> 3
+let builtin_of_name = function
+  | "show" -> Show | "text" -> Text | "button" -> Button | "column" -> Column
+  | "row" -> Row | "dyn" -> Dyn | "map" -> Map | "map2" -> Map2
+  | "mapE" -> MapE | "filterE" -> FilterE | "mergeWith" -> MergeWith
+  | "fold" -> Fold | "hold" -> Hold | "snapshot" -> Snapshot
+  | name -> invalid_arg ("unknown builtin: " ^ name)
 
-let eval_with_builtins apply_builtin environment expression =
-  let rec eval environment expression =
+let rec eval_with_builtins apply_builtin environment expression =
+  let eval = eval_with_builtins apply_builtin in
   match expression with
   | Literal (Integer n) -> Ok (VInt n)
   | Literal (Boolean b) -> Ok (VBool b)
   | Literal (String_literal s) -> Ok (VString s)
   | Literal Unit_literal -> Ok VUnit
   | Identifier name -> lookup environment name
+  | Builtin (name, expressions) ->
+      let rec arguments values = function
+        | [] -> apply_builtin (builtin_of_name name) (List.rev values)
+        | expression :: rest ->
+            match eval environment expression with
+            | Error _ as error -> error
+            | Ok value -> arguments (value :: values) rest
+      in arguments [] expressions
   | Lambda (parameter, _, body) -> Ok (VClosure (parameter, body, environment))
   | Apply (fn, argument) ->
       (match eval environment fn with
@@ -61,15 +70,7 @@ let eval_with_builtins apply_builtin environment expression =
            match eval environment argument with
            | Error _ as error -> error
            | Ok argument_value ->
-               match fn_value with
-               | VClosure (parameter, body, closure_environment) ->
-                   eval ((parameter, argument_value) :: closure_environment) body
-               | VBuiltin (builtin, args) ->
-                   let args = args @ [argument_value] in
-                   if List.length args < builtin_arity builtin then
-                     Ok (VBuiltin (builtin, args))
-                   else apply_builtin builtin args
-               | _ -> Error (Non_function_application fn_value))
+               apply_one_with_builtins apply_builtin fn_value argument_value)
   | List_literal expressions ->
       let rec eval_elements values = function
         | [] -> Ok (VList (List.rev values))
@@ -97,9 +98,19 @@ let eval_with_builtins apply_builtin environment expression =
        | Ok (VBool false) -> eval environment else_branch
        | Ok value -> Error (Non_boolean_condition value))
 
-  in eval environment expression
+and apply_one_with_builtins apply_builtin fn argument =
+  match fn with
+  | VClosure (parameter, body, environment) ->
+      eval_with_builtins apply_builtin ((parameter, argument) :: environment) body
+  | _ -> Error (Non_function_application fn)
 
 let eval environment expression =
   eval_with_builtins
-    (fun builtin args -> Error (Non_function_application (VBuiltin (builtin, args))))
+    (fun builtin args -> Error (Invalid_builtin_arguments (builtin, args)))
     environment expression
+
+let apply_with_builtins apply_builtin fn arguments =
+  List.fold_left (fun result argument ->
+    match result with
+    | Error _ as error -> error
+    | Ok fn -> apply_one_with_builtins apply_builtin fn argument) (Ok fn) arguments

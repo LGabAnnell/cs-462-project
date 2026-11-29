@@ -12,14 +12,20 @@ expression = comparison
 comparison = concatenation, { ("==" | "<"), concatenation }
 concatenation = addition, [ "^", concatenation ]
 addition = multiplication, { ("+" | "-"), multiplication }
-multiplication = application, { "*", application }
+multiplication = (application | "-", integer), { "*", (application | "-", integer) }
 application = atom, { atom }
 
+(* Built-ins are reserved, saturated applications. *)
+builtin1 = "show" | "text" | "column" | "row" | "dyn"
+builtin2 = "button" | "map" | "mapE" | "filterE" | "hold"
+builtin3 = "map2" | "mergeWith" | "fold" | "snapshot"
+
 (* Lambda, let, and if bodies extend as far right as possible. *)
-atom = literal | identifier | lambda
+atom = literal | identifier | lambda | "(", expression, ")"
+     | builtin1, atom | builtin2, atom, atom | builtin3, atom, atom, atom
      | "let", identifier, [":", type], "=", expression, "in", expression
      | "if", expression, "then", expression, "else", expression
-     | "[", expression, {";", expression}, "]"
+     | "[", [expression, {";", expression}], "]"
 
 lambda = "fn", "(", identifier, ":", type, ")", "->", expression
 
@@ -35,10 +41,15 @@ type_prefix = "Int" | "Bool" | "String" | "UI" | "Unit"
 (* Identifiers and Primitive Values *)
 identifier = ? [a-zA-Z0-9]+ ? ;
 
-integer = ? [0-9]+ ? ;
+integer = ? decimal magnitude in the 63-bit signed range ? ;
 
 string = '"', { string_char | escape }, '"'  ;
 
 string_char = ? any Unicode character except " and \ ?  ;
 
-escape = "\", ( '"' | "\" | "n" | "t" )  ;
+escape = "\", ( '"' | "\" | "n" | "t" | "r" )  ;
+
+(* Function bodies cannot contain reactive built-ins. Event names are global,
+   unique, declared before use, and cannot be rebound. The second argument
+   of button is a declared Unit event name. Empty lists require a List UI
+   context. Event declarations accept Int, Bool, String, or Unit. *)

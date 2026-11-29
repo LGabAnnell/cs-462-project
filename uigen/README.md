@@ -1,48 +1,40 @@
 # uigen
 
-Run a program from a file:
-
-```sh
-dune exec uigen -- program.ui
-```
-
-With no file argument, `uigen` reads the complete program from standard input:
-
-```sh
-printf 'let x = 3\nrender [x; x + 1]\n' | dune exec uigen --
-```
-
-By default, programs without event declarations print the evaluated result,
-for example `[3; 4]`. Programs with event declarations print the constructed
-reactive graph, including each node's parents, contents, dependents, and dirty
-status, followed by the value of `render`. Try:
-
-```sh
-dune exec uigen -- tests/programs/reactive_graph.ui
-```
-
-Use `--mode auto` (the default), `--mode eval` to use the core evaluator, or
-`--mode construct` to explicitly construct a graph, including for programs
-without event declarations. All modes accept a file or standard input.
-Strings are quoted and escaped, and functions are displayed as `<function>`.
-Errors go to standard error and cause a nonzero exit status.
-
-Construction stops before dirty nodes or reactive callbacks are evaluated;
-event ticks, type checking, and HTML rendering are not yet
-implemented. The `show`, `text`, `button`, `column`, `row`, and `dyn` built-ins construct UI values. Type annotations are ignored by the evaluator.
-
-A `let ... in ...` expression can appear as an application argument. Where
-this overlaps with consecutive top-level declarations, the runner first
-accepts the existing parser's interpretation of the whole program. If that
-fails, it uses the first sequence of declaration boundaries that parses the
-entire program.
-
-The `examples` directory contains a counter, a filtered temperature display,
-and a snapshot example. Run one with:
+Run a UI program from a file. The interpreter prints the initial HTML frame,
+then reads event lines from standard input until EOF.
 
 ```sh
 dune exec uigen -- examples/counter.ui
 ```
 
-These examples print the constructed graph. Event ticks and HTML rendering are
-not implemented yet.
+For the counter, enter `increment` or `decrement` on a line. A line is one
+tick and may contain multiple event occurrences separated by spaces. Supply
+scalar payloads using `name=literal`, for example `reading=-3`,
+`name="Ada Lovelace"`, or `ready=true`. A Unit event accepts either `click`
+or `click=()`. Blank lines advance time without producing a frame. Invalid
+lines are reported on standard error without advancing time.
+
+Frames begin with `<!-- tick N -->`. A new frame is printed only when the
+rendered HTML changes, so tick numbers can have gaps. Text is escaped for
+HTML and containers use two-space indentation.
+
+With no file argument, the entire standard input is the program. The
+interpreter prints its initial frame and exits.
+
+```sh
+printf 'render text "Hello"\n' | dune exec uigen --
+```
+
+Programs are checked before execution. The `render` expression must produce
+`UI`. Event declarations accept `Int`, `Bool`, `String`, or `Unit` and must
+precede their uses. Event names cannot be rebound. `button` takes the name of
+a declared Unit event. Built-in names are reserved and must be applied to all
+their arguments. Reactive built-ins cannot appear in a function body.
+Optional `let` annotations are checked. Parentheses group expressions and
+negative integer arguments, such as `show (-3)`. Integers use 63-bit wrapping
+arithmetic.
+
+For debugging, `--mode eval` evaluates a non-reactive program and prints its
+value. `--mode construct` prints the initial graph before stabilization.
+Both modes perform source validation and type checking, accept non-UI render
+expressions, and do not read event lines.

@@ -1,0 +1,7 @@
+event name : String
+event enabled : Bool
+let current = hold "Anonymous" name
+let visible = hold false enabled
+let label = fn (s : String) -> fn (showname : Bool) -> if showname then text s else text "Hidden"
+let display = map2 label current visible
+render column [text "Profile"; dyn display]

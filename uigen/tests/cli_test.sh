@@ -1,83 +1,191 @@
 #!/usr/bin/env bash
 set -eu
-
 exe=$(realpath "$1")
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
-
 fail() { printf 'CLI test failed: %s\n' "$1" >&2; exit 1; }
-expect_output() {
-  expected=$1
-  if ! "$exe" >"$tmpdir/out" 2>"$tmpdir/err"; then fail "unexpected failure: $(cat "$tmpdir/err")"; fi
-  [ "$(cat "$tmpdir/out")" = "$expected" ] || fail "expected $expected, got $(cat "$tmpdir/out")"
-  [ ! -s "$tmpdir/err" ] || fail "unexpected stderr"
-}
-expect_error() {
-  expected=$1
-  shift
-  if "$exe" "$@" >"$tmpdir/out" 2>"$tmpdir/err"; then fail "expected failure: $expected"; fi
-  [ ! -s "$tmpdir/out" ] || fail "unexpected stdout on failure"
-  grep -Fq "$expected" "$tmpdir/err" || fail "missing error '$expected': $(cat "$tmpdir/err")"
-}
 
-printf 'let x = 3\nlet f = fn (y : Int) -> x + y\nlet x = 99\nrender [f 1; f 2; x]\n' >"$tmpdir/program.ui"
-"$exe" "$tmpdir/program.ui" >"$tmpdir/out" 2>"$tmpdir/err" || fail 'file execution'
-[ "$(cat "$tmpdir/out")" = '[4; 5; 99]' ] || fail 'file output'
-[ ! -s "$tmpdir/err" ] || fail 'file stderr'
+cat >"$tmpdir/counter.ui" <<'PROGRAM'
+event inc : Unit
+event n : Int
+let one = fn (u : Unit) -> 1
+let plus = mapE one inc
+let add = fn (a : Int) -> fn (b : Int) -> a + b
+let count = fold 0 add plus
+let shown = map (fn (x : Int) -> text (show x)) count
+render column [button "+" inc; dyn shown]
+PROGRAM
+printf 'inc\n\ninc inc\nn=true\nunknown\ninc\n' | "$exe" "$tmpdir/counter.ui" >"$tmpdir/out" 2>"$tmpdir/err" || fail counter
+cat >"$tmpdir/expected" <<'EXPECTED'
+<!-- tick 0 -->
+<div class="column">
+  <button data-on="inc">+</button>
+  <span>0</span>
+</div>
+<!-- tick 1 -->
+<div class="column">
+  <button data-on="inc">+</button>
+  <span>1</span>
+</div>
+<!-- tick 3 -->
+<div class="column">
+  <button data-on="inc">+</button>
+  <span>2</span>
+</div>
+EXPECTED
+cmp "$tmpdir/expected" "$tmpdir/out" || fail 'tick frames'
+[ "$(wc -l < "$tmpdir/err")" -eq 3 ] || fail 'invalid input diagnostics'
+
+cat >"$tmpdir/strings.ui" <<'PROGRAM'
+event name : String
+event number : Int
+event flag : Bool
+let current = hold "initial" name
+let display = map (fn (s : String) -> text s) current
+render row [dyn display; column []]
+PROGRAM
+printf 'name="Ada Lovelace" number=-3 flag=true\nname="<&\\\"\x27\\n"\nname="ignored" number=4611686018427387904\nname="end"\n' | "$exe" "$tmpdir/strings.ui" >"$tmpdir/out" 2>"$tmpdir/err" || fail strings
+grep -Fq '<span>Ada Lovelace</span>' "$tmpdir/out" || fail 'string payload'
+grep -Fq '<span>&lt;&amp;&quot;&#39;&#10;</span>' "$tmpdir/out" || fail 'escaping'
+grep -Fq '<div class="column"></div>' "$tmpdir/out" || fail 'empty column'
+grep -Fq '<!-- tick 3 -->' "$tmpdir/out" || fail 'invalid tick recovery'
+[ "$(wc -l < "$tmpdir/err")" -eq 1 ] || fail 'invalid integer diagnostic'
+
+printf 'render text "static"\n' | "$exe" >"$tmpdir/out" || fail static
+[ "$(cat "$tmpdir/out")" = '<!-- tick 0 -->
+<span>static</span>' ] || fail 'static output'
+printf 'render text (show (-4611686018427387904))\n' | "$exe" >"$tmpdir/out" || fail minimum
+grep -Fq '<span>-4611686018427387904</span>' "$tmpdir/out" || fail 'minimum integer'
+printf 'render text (show (4611686018427387903 + 1))\n' | "$exe" >"$tmpdir/out" || fail wrap
+grep -Fq '<span>-4611686018427387904</span>' "$tmpdir/out" || fail 'integer wraparound'
+printf 'render 1 + 2\n' | "$exe" --mode eval >"$tmpdir/out" || fail 'eval mode'
+[ "$(cat "$tmpdir/out")" = 3 ] || fail 'eval result'
+printf 'render 1\n' | "$exe" --mode construct >"$tmpdir/out" || fail 'construct mode'
+grep -Fq 'render: 1' "$tmpdir/out" || fail 'construct output'
+
+reject() {
+  if printf '%s\n' "$1" | "$exe" >"$tmpdir/out" 2>"$tmpdir/err"; then fail "accepted $1"; fi
+  [ -s "$tmpdir/err" ] || fail 'missing diagnostic'
+}
+reject 'render show'
+reject 'render text (show 1 2)'
+reject 'let show = 1 render text "x"'
+reject 'event e : Unit let f = fn (x : Int) -> let h = hold x e in x render text "x"'
+reject 'event e : Unit let f = fn (x : Int) -> fn (y : Int) -> let h = hold x e in y render text "x"'
+reject 'event e : Unit let b = e render button "x" b'
+reject 'event e : Unit event e : Unit render text "x"'
+reject 'let e = 1 event e : Unit render text "x"'
+reject 'let x = e event e : Unit render text "x"'
+reject 'event e : Int render button "x" e'
+reject 'event e : List Int render text "x"'
+reject 'let x : Bool = 1 render text "x"'
+reject 'render text (if true then "ok" else missing)'
+reject 'render text (show 4611686018427387904)'
+
+cat >"$tmpdir/snapshot.ui" <<'PROGRAM'
+event reading : Int
+event capture : Unit
+let current = hold 0 reading
+let select = fn (u : Unit) -> fn (n : Int) -> n
+let sampled = snapshot select capture current
+let saved = hold 0 sampled
+let display = map (fn (n : Int) -> text (show n)) saved
+render dyn display
+PROGRAM
+printf 'reading=4 capture\nreading=5\ncapture=()\n' | "$exe" "$tmpdir/snapshot.ui" >"$tmpdir/out" 2>"$tmpdir/err" || fail 'snapshot run'
+[ "$(cat "$tmpdir/out")" = '<!-- tick 0 -->
+<span>0</span>
+<!-- tick 1 -->
+<span>4</span>
+<!-- tick 3 -->
+<span>5</span>' ] || fail 'same-tick snapshot and suppression'
+[ ! -s "$tmpdir/err" ] || fail 'snapshot stderr'
+printf 'event e : Unit let f = fn (u : Unit) -> button "x" e render f ()\n' | "$exe" >"$tmpdir/out" || fail 'lambda captures event'
+grep -Fq '<button data-on="e">x</button>' "$tmpdir/out" || fail 'captured event button'
+printf 'render text "a\\rb"\n' | "$exe" >"$tmpdir/out" || fail 'carriage return'
+grep -Fq '<span>a&#13;b</span>' "$tmpdir/out" || fail 'carriage return escaping'
+
+reject 'render column [text "x";]'
+reject 'render text (show (1-4611686018427387904))'
+printf 'render text (show (2 * -3))\n' | "$exe" >"$tmpdir/out" || fail 'negative multiplication'
+grep -Fq '<span>-6</span>' "$tmpdir/out" || fail 'negative multiplication result'
+printf 'let f = 4 render f -3\n' | "$exe" --mode eval >"$tmpdir/out" || fail 'subtraction after identifier'
+[ "$(cat "$tmpdir/out")" = 1 ] || fail 'subtraction parse'
+printf 'render text (show (2 * -4611686018427387904))\n' | "$exe" >"$tmpdir/out" || fail 'minimum integer multiplication'
+grep -Fq '<span>0</span>' "$tmpdir/out" || fail 'minimum integer multiplication result'
+printf 'render text (show (1 - 4611686018427387904))\n' | "$exe" >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted overflow after minus'
+grep -Fq 'lexical error: Integer out of range' "$tmpdir/err" || fail 'overflow diagnostic'
+cat >"$tmpdir/empty-seeds.ui" <<'PROGRAM'
+event click : Unit
+let toList = fn (u : Unit) -> column []
+let append = fn (xs : List UI) -> fn (u : Unit) -> xs
+let items = mapE (fn (u : Unit) -> [text "x"]) click
+let held = hold [] items
+let folded = fold [] append click
+render column [dyn (map (fn (xs : List UI) -> column xs) held); dyn (map (fn (xs : List UI) -> row xs) folded)]
+PROGRAM
+printf 'click\n' | "$exe" "$tmpdir/empty-seeds.ui" >"$tmpdir/out" 2>"$tmpdir/err" || fail 'contextual empty seeds'
+grep -Fq '<span>x</span>' "$tmpdir/out" || fail 'contextual hold value'
+grep -Fq '<div class="row"></div>' "$tmpdir/out" || fail 'contextual fold value'
+printf 'event e : Unit render 1\n' | "$exe" --mode eval >"$tmpdir/out" 2>"$tmpdir/err" && fail 'eval event accepted'
+grep -Fq 'unsupported in eval mode' "$tmpdir/err" || fail 'eval event diagnostic'
+"$exe" --mode eval programs/functions.ui >"$tmpdir/out" || fail 'functions fixture'
+[ "$(cat "$tmpdir/out")" = '[7; 11; 16]' ] || fail 'functions fixture result'
+"$exe" --mode eval programs/closures.ui >"$tmpdir/out" || fail 'closures fixture'
+[ "$(cat "$tmpdir/out")" = '[11; 15; 100]' ] || fail 'closures fixture result'
+"$exe" --mode eval programs/conditionals.ui >"$tmpdir/out" 2>"$tmpdir/err" && fail 'dead unbound branch accepted'
+printf 'render if false then missing else "safe"\n' | "$exe" --mode eval >"$tmpdir/out" 2>"$tmpdir/err" && fail 'dead unbound branch accepted'
+grep -Fq 'unbound variable: missing' "$tmpdir/err" || fail 'dead branch diagnostic'
+printf 'let x = 3\nlet y = 4\nrender @\n' | "$exe" >"$tmpdir/out" 2>"$tmpdir/err" && fail 'lexical error accepted'
+grep -Fq '<stdin>:3:8: lexical error:' "$tmpdir/err" || fail 'lexical location'
+"$exe" "$tmpdir/missing.ui" >"$tmpdir/out" 2>"$tmpdir/err" && fail 'missing file accepted'
+grep -Fq "$tmpdir/missing.ui" "$tmpdir/err" || fail 'missing file diagnostic'
+"$exe" --mode invalid >"$tmpdir/out" 2>"$tmpdir/err" && fail 'invalid mode accepted'
+grep -Fq 'Usage:' "$tmpdir/err" || fail 'invalid mode usage'
 printf 'render 42\n' >"$tmpdir/-demo.ui"
-(cd "$tmpdir" && "$exe" -- -demo.ui >out 2>err) || fail 'dash-prefixed file'
-[ "$(cat "$tmpdir/out")" = '42' ] || fail 'dash-prefixed file output'
-(cd "$tmpdir" && "$exe" --mode eval -- -demo.ui >out 2>err) || fail 'dash-prefixed file with mode'
-[ "$(cat "$tmpdir/out")" = '42' ] || fail 'dash-prefixed file with mode output'
-printf 'render [true; (); "a\\n\\\"b"; fn (x : Int) -> x]\n' | expect_output '[true; (); "a\n\"b"; <function>]'
-printf 'render let f = fn (x : Int) -> x in f let y = 3 in y\n' | expect_output '3'
-printf 'render let s = show 42 in column [text "Hi"; text s]\n' | expect_output 'column [text "Hi"; text "42"]'
-printf 'render text "Hi"\n' | expect_error 'unbound variable: text' --mode eval
-printf 'let x = 3\nlet y = 4\nrender @\n' | expect_error '<stdin>:3:8: lexical error:'
-printf 'render 1\n@\n' | expect_error '<stdin>:2:1: lexical error:'
-printf 'render 1 +\n' | expect_error '<stdin>:2:1: syntax error'
-printf 'render missing\n' | expect_error 'unbound variable: missing'
-printf 'render 1 true\n' | expect_error 'cannot apply non-function value: 1'
-printf 'render 1 + true\n' | expect_error 'invalid operands for +: 1 and true'
-printf 'render if 1 then 2 else 3\n' | expect_error 'condition is not a boolean: 1'
-printf 'event click : Unit\nrender 1\n' | expect_error 'reactive execution is not implemented' --mode eval
-printf 'event e : Unit\nevent e : Int\nrender 1\n' | expect_error 'duplicate event source: e' --mode construct
-printf 'event e : Unit\nrender map 1 e\n' | expect_error 'reactive callback is not callable' --mode construct
-printf 'event e : Unit\nrender let f = fn (x : Int) -> x in map f e\n' | expect_error 'invalid reactive parent' --mode construct
-expect_error 'Usage: uigen [--mode auto|eval|construct] [FILE]' one two
-expect_error 'Usage: uigen [--mode auto|eval|construct] [FILE]' --mode invalid
-expect_error 'Usage: uigen [--mode auto|eval|construct] [FILE]' --mode
-expect_error "$tmpdir/missing.ui" "$tmpdir/missing.ui"
+(cd "$tmpdir" && "$exe" --mode eval -- -demo.ui >out) || fail 'dash-prefixed file'
+[ "$(cat "$tmpdir/out")" = 42 ] || fail 'dash-prefixed file result'
 
-expect_program() {
-  file=$1
-  expected=$2
-  if ! "$exe" "$file" >"$tmpdir/out" 2>"$tmpdir/err"; then fail "$file: $(cat "$tmpdir/err")"; fi
-  [ "$(cat "$tmpdir/out")" = "$expected" ] || fail "$file: expected $expected, got $(cat "$tmpdir/out")"
-  [ ! -s "$tmpdir/err" ] || fail "$file: unexpected stderr"
-}
-expect_program programs/arithmetic.ui '[31; 18; false]'
-expect_program programs/closures.ui '[11; 15; 100]'
-expect_program programs/conditionals.ui '["pass"; true; "safe"]'
-expect_program programs/functions.ui '[7; 11; 16]'
-expect_program programs/strings.ui '["Hello, world!"; "line\nnext"; (); [true; false]]'
+printf 'name="Ada Lovelace" enabled=true\nenabled=false\n' | "$exe" programs/demo_profile.ui >"$tmpdir/out" 2>"$tmpdir/err" || fail 'profile demo'
+[ "$(cat "$tmpdir/out")" = '<!-- tick 0 -->
+<div class="column">
+  <span>Profile</span>
+  <span>Hidden</span>
+</div>
+<!-- tick 1 -->
+<div class="column">
+  <span>Profile</span>
+  <span>Ada Lovelace</span>
+</div>
+<!-- tick 2 -->
+<div class="column">
+  <span>Profile</span>
+  <span>Hidden</span>
+</div>' ] || fail 'profile demo frames'
+[ ! -s "$tmpdir/err" ] || fail 'profile demo stderr'
 
-expected_graph='Constructed graph (reactive nodes have not been evaluated):
-node 0: source click : Unit | parents: [] | contents: no occurrence | dependents: [1] | dirty: no
-node 1: mapE | parents: [0] | contents: no occurrence | dependents: [2] | dirty: no
-node 2: hold | parents: [1] | contents: 0 | dependents: [3] | dirty: no
-node 3: map | parents: [2] | contents: uninitialized | dependents: [] | dirty: yes
-render: column [button "Click" <node 0>; dyn <node 3>]'
-expect_program programs/reactive_graph.ui "$expected_graph"
-"$exe" --mode construct programs/reactive_graph.ui >"$tmpdir/out" 2>"$tmpdir/err" || fail 'explicit construction mode'
-[ "$(cat "$tmpdir/out")" = "$expected_graph" ] || fail 'explicit construction output'
-"$exe" --mode auto < programs/reactive_graph.ui >"$tmpdir/out" 2>"$tmpdir/err" || fail 'reactive stdin'
-[ "$(cat "$tmpdir/out")" = "$expected_graph" ] || fail 'reactive stdin output'
-printf 'render 42\n' | "$exe" --mode construct >"$tmpdir/out" 2>"$tmpdir/err" || fail 'pure construction'
-[ "$(cat "$tmpdir/out")" = 'Constructed graph (reactive nodes have not been evaluated):
-render: 42' ] || fail 'pure construction output'
-printf 'render 42\n' | "$exe" --mode eval >"$tmpdir/out" 2>"$tmpdir/err" || fail 'explicit evaluation'
-[ "$(cat "$tmpdir/out")" = '42' ] || fail 'explicit evaluation output'
-printf 'event e : Unit\nrender let b = hold 0 e in let f = fn (x : Int) -> x in map2 f b b\n' | "$exe" >"$tmpdir/out" 2>"$tmpdir/err" || fail 'repeated parents'
-grep -Fq 'node 1: hold | parents: [0] | contents: 0 | dependents: [2] | dirty: no' "$tmpdir/out" || fail 'unique dependent'
-grep -Fq 'node 2: map2 | parents: [1; 1] | contents: uninitialized | dependents: [] | dirty: yes' "$tmpdir/out" || fail 'ordered repeated parents'
+printf 'left=8 right=3\nright=4\n' | "$exe" programs/demo_merge.ui >"$tmpdir/out" 2>"$tmpdir/err" || fail 'merge demo'
+[ "$(cat "$tmpdir/out")" = '<!-- tick 0 -->
+<div class="column">
+  <span>Latest result</span>
+  <span>0</span>
+</div>
+<!-- tick 1 -->
+<div class="column">
+  <span>Latest result</span>
+  <span>5</span>
+</div>
+<!-- tick 2 -->
+<div class="column">
+  <span>Latest result</span>
+  <span>4</span>
+</div>' ] || fail 'merge demo frames'
+[ ! -s "$tmpdir/err" ] || fail 'merge demo stderr'
+
+"$exe" programs/demo_static.ui >"$tmpdir/out" 2>"$tmpdir/err" || fail 'static demo'
+[ "$(cat "$tmpdir/out")" = '<!-- tick 0 -->
+<div class="column">
+  <div class="row"></div>
+  <span>12 &lt;ready&gt; &amp; waiting</span>
+</div>' ] || fail 'static demo frame'
+[ ! -s "$tmpdir/err" ] || fail 'static demo stderr'
