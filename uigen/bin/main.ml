@@ -270,6 +270,11 @@ let run_frames source_has_file construction =
   let graph = ref (Construct.initialize construction) in
   let ui = match construction.Construct.value with
     | Eval.VUI ui -> ui | _ -> raise (Construct.Runtime_error "render is not UI") in
+  List.iter (fun (source : Construct.source) ->
+    match source.payload_type with
+    | Ast.Unit -> Printf.eprintf "%s\n%!" source.name
+    | typ -> Printf.eprintf "%s=<%s>\n%!" source.name (string_of_type typ))
+    (Construct.sources !graph);
   let previous = ref (render ~pretty:false !graph ui) in
   let tick = ref 0 in
   let print () = Printf.printf "<!-- tick %d -->\n%s\n%!" !tick (render ~pretty:true !graph ui) in

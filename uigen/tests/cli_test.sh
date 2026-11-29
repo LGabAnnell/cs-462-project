@@ -34,7 +34,9 @@ cat >"$tmpdir/expected" <<'EXPECTED'
 </div>
 EXPECTED
 cmp "$tmpdir/expected" "$tmpdir/out" || fail 'tick frames'
-[ "$(wc -l < "$tmpdir/err")" -eq 3 ] || fail 'invalid input diagnostics'
+[ "$(head -n 2 "$tmpdir/err")" = 'inc
+n=<Int>' ] || fail 'counter events'
+[ "$(grep -c '^Event error:' "$tmpdir/err")" -eq 3 ] || fail 'invalid input diagnostics'
 
 cat >"$tmpdir/strings.ui" <<'PROGRAM'
 event name : String
@@ -49,7 +51,10 @@ grep -Fq '<span>Ada Lovelace</span>' "$tmpdir/out" || fail 'string payload'
 grep -Fq '<span>&lt;&amp;&quot;&#39;&#10;</span>' "$tmpdir/out" || fail 'escaping'
 grep -Fq '<div class="column"></div>' "$tmpdir/out" || fail 'empty column'
 grep -Fq '<!-- tick 3 -->' "$tmpdir/out" || fail 'invalid tick recovery'
-[ "$(wc -l < "$tmpdir/err")" -eq 1 ] || fail 'invalid integer diagnostic'
+[ "$(head -n 3 "$tmpdir/err")" = 'name=<String>
+number=<Int>
+flag=<Bool>' ] || fail 'string events'
+[ "$(grep -c '^Event error:' "$tmpdir/err")" -eq 1 ] || fail 'invalid integer diagnostic'
 
 printf 'render text "static"\n' | "$exe" >"$tmpdir/out" || fail static
 [ "$(cat "$tmpdir/out")" = '<!-- tick 0 -->
@@ -99,7 +104,8 @@ printf 'reading=4 capture\nreading=5\ncapture=()\n' | "$exe" "$tmpdir/snapshot.u
 <span>4</span>
 <!-- tick 3 -->
 <span>5</span>' ] || fail 'same-tick snapshot and suppression'
-[ ! -s "$tmpdir/err" ] || fail 'snapshot stderr'
+[ "$(cat "$tmpdir/err")" = 'reading=<Int>
+capture' ] || fail 'snapshot events'
 printf 'event e : Unit let f = fn (u : Unit) -> button "x" e render f ()\n' | "$exe" >"$tmpdir/out" || fail 'lambda captures event'
 grep -Fq '<button data-on="e">x</button>' "$tmpdir/out" || fail 'captured event button'
 printf 'render text "a\\rb"\n' | "$exe" >"$tmpdir/out" || fail 'carriage return'
@@ -162,7 +168,8 @@ printf 'name="Ada Lovelace" enabled=true\nenabled=false\n' | "$exe" programs/dem
   <span>Profile</span>
   <span>Hidden</span>
 </div>' ] || fail 'profile demo frames'
-[ ! -s "$tmpdir/err" ] || fail 'profile demo stderr'
+[ "$(cat "$tmpdir/err")" = 'name=<String>
+enabled=<Bool>' ] || fail 'profile demo events'
 
 printf 'left=8 right=3\nright=4\n' | "$exe" programs/demo_merge.ui >"$tmpdir/out" 2>"$tmpdir/err" || fail 'merge demo'
 [ "$(cat "$tmpdir/out")" = '<!-- tick 0 -->
@@ -180,7 +187,8 @@ printf 'left=8 right=3\nright=4\n' | "$exe" programs/demo_merge.ui >"$tmpdir/out
   <span>Latest result</span>
   <span>4</span>
 </div>' ] || fail 'merge demo frames'
-[ ! -s "$tmpdir/err" ] || fail 'merge demo stderr'
+[ "$(cat "$tmpdir/err")" = 'left=<Int>
+right=<Int>' ] || fail 'merge demo events'
 
 "$exe" programs/demo_static.ui >"$tmpdir/out" 2>"$tmpdir/err" || fail 'static demo'
 [ "$(cat "$tmpdir/out")" = '<!-- tick 0 -->

@@ -1,7 +1,11 @@
 # uigen
 
-Run a UI program from a file. The interpreter prints the initial HTML frame,
-then reads event lines from standard input until EOF.
+Run a UI program from a file. At startup, the interpreter shows how to enter
+each event on standard error. An event with no required payload is shown as
+`increment`. An event that takes an integer is shown as `reading=<Int>`, where
+`<Int>` stands for an integer such as `42`. The interpreter prints the initial
+HTML frame to standard output, then reads event lines from standard input
+until EOF.
 
 ```sh
 dune exec uigen -- examples/counter.ui
