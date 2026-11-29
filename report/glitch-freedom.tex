@@ -1,0 +1,125 @@
+\providecommand{\rel}{\mathcal{R}}
+\newtheorem{lemma}{Lemma}
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newenvironment{gfproof}{\par\noindent\textit{Proof.}\ }{\hfill$\square$\par\medskip}
+
+\subsection{Glitch-freedom}\label{sec:glitch}
+
+\paragraph{Setting.}
+A \emph{run} is a sequence of update steps
+$\cfg{S}{I}{t} \ustep \cfg{S_1}{I_1}{t} \ustep \cdots$ that uses no
+\textsc{U-Tick} step, so the tick $t$ is constant. 
+A step \emph{recomputes} $\sigma$ if it applies one of
+\textsc{U-Map}, \textsc{U-Map2}, \textsc{U-Fold}, \textsc{U-Hold},
+\textsc{U-MapE}, \textsc{U-FilterE}, \textsc{U-Merge} or \textsc{U-Snapshot}
+to the node $\sigma$. Each of these rules has the premise
+$\sigma \in I \setminus \dfrd_S(I)$, so every step recomputes exactly one node.
+
+For a relation $\rel$ on $\mathit{Loc}$ and a set $X$, write
+$\rel[X] = \{\sigma' \mid \exists \sigma \in X.\ (\sigma,\sigma') \in \rel\}$.
+Let $\rel^{+}$ be the transitive closure and $\rel^{*}$ the reflexive-transitive
+closure, so $\rel^{*}[X] = X \cup \rel^{+}[X]$. Images are monotone in $X$ and
+distribute over union.
+
+\begin{lemma}[Dependency relation]\label{lem:dep}
+Let $\rel_S = \{(\sigma,\sigma') \mid \sigma' \in D_S(\{\sigma\})\}$, i.e.\ $\sigma'$ is a
+direct dependent of $\sigma$.
+\begin{enumerate}
+  \item[(a)] If $\cfg{S}{I}{t} \ustep \cfg{S'}{I'}{t}$, then $\mathrm{dom}(S') = \mathrm{dom}(S)$ and $\rel_{S'} = \rel_S$.
+  \item[(b)] If $(\sigma,\sigma') \in \rel_S$ then $\sigma < \sigma'$. Hence $\sigma \notin \rel_S^{+}[\{\sigma\}]$ for every $\sigma$.
+  \item[(c)] $\rel_S[X] = D_S(X)$, $\ \dfrd_S(I) = \rel_S^{+}[I]$, and $I \cup \dfrd_S(I) = \rel_S^{*}[I]$.
+\end{enumerate}
+\end{lemma}
+\begin{gfproof}
+(a) Every update rule changes the store only by $S[\sigma \leftarrow c]$, which replaces the
+contents of $\sigma$ and keeps its kind and its dependents.
+(b) The only operation that adds a dependent is $\mathrm{reg}(\sigma,P,S)$ in the construction rules,
+which makes the new node $\sigma$ a dependent of each parent $\sigma' \in P$; (Init) creates sources
+without dependents. In these rules $\sigma$ is fresh, so $\sigma$ is greater than every location in
+$\mathrm{dom}(S)$, in particular greater than its parents. By (a), no later step adds a dependent.
+So every edge $(\sigma',\sigma)$ of $\rel_S$ goes from a smaller to a larger location, and a path
+$\sigma\,\rel_S^{+}\,\sigma$ would give $\sigma < \sigma$.
+(c) These are the definitions of $D_S$ and $\dfrd_S = D_S^{+}$.
+\end{gfproof}
+
+\noindent By Lemma~\ref{lem:dep}(a), all configurations of a run share one relation. From now on
+we write $\rel$ for it, and $\dfrd(I) = \rel^{+}[I]$.
+
+\begin{lemma}[Recomputed nodes are fireable]\label{lem:fire}
+If a step $\cfg{S}{I}{t} \ustep \cfg{S'}{I'}{t}$ recomputes $\sigma$, then
+$\sigma \in I \setminus \dfrd(I)$. In particular $\sigma \in I$.
+\end{lemma}
+\begin{gfproof}
+Every rule that recomputes a node has the premise $\sigma \in I \setminus \dfrd_S(I)$.
+\end{gfproof}
+
+\begin{lemma}[Shape of the dirty set]\label{lem:shape}
+If a step $\cfg{S}{I}{t} \ustep \cfg{S'}{I'}{t}$ recomputes $\sigma$, then
+$I' = (I \setminus \{\sigma\}) \cup X$ for some $X \subseteq \rel[\{\sigma\}]$.
+\end{lemma}
+\begin{gfproof}
+By inspection of the rules, $I' = (I \setminus \{\sigma\}) \cup X$ where $X$ is
+$A_{\mathrm{b}}(\Sigma,c_0,c)$ or $A_{\mathrm{e}}(\Sigma,o)$, with $S(\sigma) = (\_,\_,\Sigma)$.
+Each of these is either $\Sigma$ or $\emptyset$, and $\Sigma = D_S(\{\sigma\}) = \rel[\{\sigma\}]$
+by Lemma~\ref{lem:dep}(c).
+\end{gfproof}
+
+\begin{lemma}[Recomputed nodes are reachable from $I$]\label{lem:reach}
+If $\sigma$ is recomputed in a run starting from $\cfg{S}{I}{t}$, then $\sigma \in I \cup \dfrd(I)$.
+\end{lemma}
+\begin{gfproof}
+Let the configurations of the run be $\cfg{S_n}{I_n}{t}$ with $I_0 = I$, and let $\sigma_n$ be the node
+recomputed by step $n$. By Lemma~\ref{lem:fire}, $\sigma_n \in I_n$, so it suffices to show
+$I_n \subseteq \rel^{*}[I]$ for all $n$, since $\rel^{*}[I] = I \cup \dfrd(I)$ by
+Lemma~\ref{lem:dep}(c). By Lemma~\ref{lem:shape},
+$I_{n+1} = (I_n \setminus \{\sigma_n\}) \cup X_n$ with $X_n \subseteq \rel[\{\sigma_n\}]$.
+We argue by induction on $n$.
+\begin{itemize}
+  \item \emph{Base.} $I_0 = I \subseteq \rel^{*}[I]$ by reflexivity.
+  \item \emph{Step.} Let $\sigma' \in I_{n+1}$.
+  If $\sigma' \in I_n \setminus \{\sigma_n\}$, then $\sigma' \in \rel^{*}[I]$ by the induction hypothesis.
+  If $\sigma' \in X_n \subseteq \rel[\{\sigma_n\}]$, then $\sigma_n \in I_n \subseteq \rel^{*}[I]$ by the
+  induction hypothesis, so $\sigma' \in \rel^{+}[I] \subseteq \rel^{*}[I]$ by transitivity.
+\end{itemize}
+The argument does not use the final configuration, so the lemma holds for every finite run.
+\end{gfproof}
+
+\begin{lemma}[One step cannot make its node reachable again]\label{lem:once}
+Let $\cfg{S}{I}{t} \ustep \cfg{S'}{I'}{t}$ be a step that recomputes $\sigma$.
+If $\sigma \in I' \cup \dfrd(I')$, then $\sigma \in \dfrd(I)$.
+\end{lemma}
+\begin{gfproof}
+By Lemma~\ref{lem:dep}(c), $\sigma \in \rel^{*}[I']$. By Lemma~\ref{lem:shape},
+$I' = (I \setminus \{\sigma\}) \cup X$ with $X \subseteq \rel[\{\sigma\}]$, so
+$\rel^{*}[I'] = \rel^{*}[I \setminus \{\sigma\}] \cup \rel^{*}[X]$.
+Moreover $\rel^{*}[X] \subseteq \rel^{*}[\rel[\{\sigma\}]] = \rel^{+}[\{\sigma\}]$, which does not
+contain $\sigma$ by Lemma~\ref{lem:dep}(b). Hence $\sigma \in \rel^{*}[I \setminus \{\sigma\}]
+= (I \setminus \{\sigma\}) \cup \rel^{+}[I \setminus \{\sigma\}]$. Since
+$\sigma \notin I \setminus \{\sigma\}$, we get $\sigma \in \rel^{+}[I \setminus \{\sigma\}]$,
+and by monotonicity $\sigma \in \rel^{+}[I] = \dfrd(I)$.
+\end{gfproof}
+
+\begin{theorem}[Glitch-freedom]\label{thm:glitch}
+In every run $\cfg{S}{I}{t} \ustar \cfg{S'}{\emptyset}{t}$, every $\sigma \in \mathrm{dom}(S)$ is
+recomputed by at most one update step.
+\end{theorem}
+\begin{gfproof}
+Assume that $\sigma$ is recomputed twice. Let
+$\cfg{S_1}{I_1}{t} \ustep \cfg{S_1'}{I_1'}{t}$ be the first step that recomputes $\sigma$, so the
+second recomputation happens in the rest of the run
+$\cfg{S_1'}{I_1'}{t} \ustar \cfg{S'}{\emptyset}{t}$.
+By Lemma~\ref{lem:reach} applied to this rest, $\sigma \in I_1' \cup \dfrd(I_1')$.
+By Lemma~\ref{lem:once} applied to the first step, $\sigma \in \dfrd(I_1)$.
+But by Lemma~\ref{lem:fire} applied to the first step, $\sigma \in I_1 \setminus \dfrd(I_1)$,
+so $\sigma \notin \dfrd(I_1)$, a contradiction.
+\end{gfproof}
+
+\begin{corollary}[Bounded stabilisation]\label{cor:bound}
+Every run takes at most $|\mathrm{dom}(S)|$ update steps.
+\end{corollary}
+\begin{gfproof}
+Each step recomputes exactly one node, no node is recomputed twice by the argument of
+Theorem~\ref{thm:glitch} (which applies to every finite run), and $\mathrm{dom}(S)$ is
+finite and constant by Lemma~\ref{lem:dep}(a).
+\end{gfproof}
