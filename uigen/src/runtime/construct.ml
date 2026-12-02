@@ -38,6 +38,27 @@ let is_event = function
   | Source _ | MapE _ | FilterE _ | MergeWith _ | Snapshot _ -> true
   | Map _ | Map2 _ | Fold _ | Hold _ -> false
 
+let pure_builtin builtin args =
+  let invalid () = Error (Eval.Invalid_builtin_arguments (builtin,args)) in
+  let ui_list values =
+    let rec loop = function
+      | [] -> Some []
+      | Eval.VUI ui :: rest -> Option.map (fun xs -> ui::xs) (loop rest)
+      | _ -> None
+    in loop values
+  in
+  match builtin,args with
+  | Eval.Show, [Eval.VInt n] -> Ok (Eval.VString (string_of_int n))
+  | Eval.Text, [Eval.VString s] -> Ok (Eval.VUI (Eval.UIText s))
+  | Eval.Button, [Eval.VString s; Eval.VNode id] -> Ok (Eval.VUI (Eval.UIButton (s,id)))
+  | Eval.Dyn, [Eval.VNode id] -> Ok (Eval.VUI (Eval.UIDyn id))
+  | (Eval.Row | Eval.Column), [Eval.VList values] ->
+      (match ui_list values with
+       | Some values -> Ok (Eval.VUI (if builtin = Eval.Row then Eval.UIRow values else Eval.UIColumn values))
+       | None -> invalid ())
+  | _ -> invalid ()
+
+
 let run program =
   let store = ref Node_map.empty in
   let next_id = ref 0 in
@@ -72,7 +93,7 @@ let run program =
         if initially_dirty then dirty := Node_set.add id !dirty;
         Ok (Eval.VNode id)
   in
-  let callable = function Eval.VClosure _ | Eval.VBuiltin _ -> true | _ -> false in
+  let callable = function Eval.VClosure _ -> true | _ -> false in
   let apply builtin args =
     let event value = (Eval.Event_parent, value) in
     let behaviour value = (Eval.Behaviour_parent, value) in
@@ -80,29 +101,17 @@ let run program =
       if callable callback then f () else Error (Eval.Invalid_callback callback)
     in
     let invalid () = Error (Eval.Invalid_builtin_arguments (builtin, args)) in
-    let ui_list values =
-      let rec collect = function
-        | [] -> Some []
-        | Eval.VUI ui :: rest -> Option.map (fun uis -> ui :: uis) (collect rest)
-        | _ -> None
-      in collect values
-    in
     match builtin, args with
-    | Eval.Show, [Eval.VInt n] -> Ok (Eval.VString (string_of_int n))
-    | Eval.Text, [Eval.VString s] -> Ok (Eval.VUI (Eval.UIText s))
-    | Eval.Button, [Eval.VString s; Eval.VNode id] ->
+    | Eval.Button, [Eval.VString _; Eval.VNode id] ->
         (match Node_map.find_opt id !store with
-         | Some { kind = Source (_, Ast.Unit); _ } -> Ok (Eval.VUI (Eval.UIButton (s, id)))
+         | Some { kind = Source (_, Ast.Unit); _ } -> pure_builtin builtin args
          | _ -> invalid ())
-    | (Eval.Column | Eval.Row), [Eval.VList values] ->
-        (match ui_list values with
-         | Some uis -> Ok (Eval.VUI (if builtin = Eval.Column then Eval.UIColumn uis else Eval.UIRow uis))
-         | None -> invalid ())
     | Eval.Dyn, [Eval.VNode id] ->
         (match Node_map.find_opt id !store with
-         | Some node when not (is_event node.kind) -> Ok (Eval.VUI (Eval.UIDyn id))
+         | Some node when not (is_event node.kind) -> pure_builtin builtin args
          | _ -> invalid ())
-    | (Eval.Show | Eval.Text | Eval.Button | Eval.Column | Eval.Row | Eval.Dyn), _ -> invalid ()
+    | (Eval.Show | Eval.Text | Eval.Button | Eval.Column | Eval.Row | Eval.Dyn), _ ->
+        pure_builtin builtin args
     | Eval.Map, [f; b] -> with_callback f (fun () ->
         allocate [behaviour b] (function [b] -> Map (f, b) | _ -> assert false) Uninitialized true)
     | Eval.Map2, [f; b1; b2] -> with_callback f (fun () ->
@@ -124,11 +133,7 @@ let run program =
           (function [e; b] -> Snapshot (f, e, b) | _ -> assert false) No_occurrence false)
     | _ -> assert false
   in
-  let builtins = List.map (fun (name, builtin) -> name, Eval.VBuiltin (builtin, []))
-      ["show", Eval.Show; "text", Eval.Text; "button", Eval.Button;
-       "column", Eval.Column; "row", Eval.Row; "dyn", Eval.Dyn; "map", Eval.Map; "map2", Eval.Map2; "mapE", Eval.MapE;
-       "filterE", Eval.FilterE; "mergeWith", Eval.MergeWith; "fold", Eval.Fold;
-       "hold", Eval.Hold; "snapshot", Eval.Snapshot] in
+  let builtins = [] in
   let rec collect environment = function
     | [] -> Ok environment
     | Ast.Let _ :: rest -> collect environment rest
@@ -162,3 +167,92 @@ let run program =
       | Error _ as error -> error
       | Ok value -> Ok { graph = { nodes_by_id = !store; declared_sources = List.rev !declared_sources };
                          dirty = !dirty; value }
+
+exception Runtime_error of string
+
+let rec unchanged a b =
+  match a, b with
+  | Eval.VInt a, Eval.VInt b -> a = b
+  | Eval.VBool a, Eval.VBool b -> a = b
+  | Eval.VString a, Eval.VString b -> a = b
+  | Eval.VUnit, Eval.VUnit -> true
+  | Eval.VNode a, Eval.VNode b -> a = b
+  | Eval.VList a, Eval.VList b -> List.length a = List.length b && List.for_all2 unchanged a b
+  | Eval.VUI a, Eval.VUI b -> unchanged_ui a b
+  | _ -> false
+and unchanged_ui a b =
+  match a,b with
+  | Eval.UIText a, Eval.UIText b -> a = b
+  | Eval.UIButton (s,a), Eval.UIButton (t,b) -> s = t && a = b
+  | Eval.UIDyn a, Eval.UIDyn b -> a = b
+  | Eval.UIColumn a, Eval.UIColumn b | Eval.UIRow a, Eval.UIRow b ->
+      List.length a = List.length b && List.for_all2 unchanged_ui a b
+  | _ -> false
+
+
+let apply fn arguments =
+  match Eval.apply_with_builtins pure_builtin fn arguments with
+  | Ok value -> value
+  | Error _ -> raise (Runtime_error "callback evaluation failed")
+
+let stabilize graph initial_dirty =
+  let store = ref graph.nodes_by_id in
+  let dirty = ref initial_dirty in
+  let last = ref (-1) in
+  let node id = match Node_map.find_opt id !store with
+    | Some node -> node | None -> raise (Runtime_error "missing graph node") in
+  let value id = match (node id).contents with
+    | Value value -> value | _ -> raise (Runtime_error "missing parent occurrence or value") in
+  let occurrence id = match (node id).contents with
+    | Value value -> Some value | No_occurrence -> None
+    | Uninitialized -> raise (Runtime_error "uninitialized event") in
+  let as_contents = function Some value -> Value value | None -> No_occurrence in
+  while not (Node_set.is_empty !dirty) do
+    let id = Node_set.min_elt !dirty in
+    if id <= !last then raise (Runtime_error "node recomputed during stabilization");
+    last := id;
+    dirty := Node_set.remove id !dirty;
+    let current = node id in
+    let contents, event = match current.kind with
+      | Source _ -> raise (Runtime_error "source node became dirty")
+      | Map (f,a) -> Value (apply f [value a]), false
+      | Map2 (f,a,b) -> Value (apply f [value a; value b]), false
+      | Fold (f,e) -> Value (apply f [value id; value e]), false
+      | Hold e -> Value (value e), false
+      | MapE (f,e) -> Value (apply f [value e]), true
+      | FilterE (f,e) ->
+          let v = value e in
+          (match apply f [v] with
+           | Eval.VBool true -> Value v, true
+           | Eval.VBool false -> No_occurrence, true
+           | _ -> raise (Runtime_error "filter callback did not return Bool"))
+      | MergeWith (f,a,b) ->
+          let result = match occurrence a, occurrence b with
+            | Some a, Some b -> Some (apply f [a;b])
+            | Some a, None | None, Some a -> Some a
+            | None, None -> None in
+          as_contents result, true
+      | Snapshot (f,e,b) ->
+          let result = Option.map (fun event -> apply f [event; value b]) (occurrence e) in
+          as_contents result, true
+    in
+    let propagate = if event then contents <> No_occurrence else
+      match current.contents, contents with
+      | Value old, Value next -> not (unchanged old next)
+      | _ -> true in
+    store := Node_map.add id { current with contents } !store;
+    if propagate then dirty := Node_set.union !dirty current.dependents
+  done;
+  { graph with nodes_by_id = !store }
+
+let initialize construction = stabilize construction.graph construction.dirty
+
+let tick graph occurrences =
+  let store = Node_map.map (fun node ->
+    if is_event node.kind then { node with contents = No_occurrence } else node) graph.nodes_by_id in
+  let store, dirty = List.fold_left (fun (store, dirty) (id,value) ->
+    let node = Node_map.find id store in
+    match node.kind with
+    | Source _ -> Node_map.add id { node with contents = Value value } store, Node_set.union dirty node.dependents
+    | _ -> raise (Runtime_error "injected node is not a source")) (store, Node_set.empty) occurrences in
+  stabilize { graph with nodes_by_id = store } dirty

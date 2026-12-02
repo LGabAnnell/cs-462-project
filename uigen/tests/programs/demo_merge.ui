@@ -1,0 +1,7 @@
+event left : Int
+event right : Int
+let difference = fn (a : Int) -> fn (b : Int) -> a - b
+let combined = mergeWith difference left right
+let latest = hold 0 combined
+let display = map (fn (n : Int) -> text (show n)) latest
+render column [text "Latest result"; dyn display]

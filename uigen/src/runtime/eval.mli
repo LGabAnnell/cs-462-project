@@ -9,7 +9,6 @@ type value =
   | VList of value list
   | VUI of ui
   | VNode of int
-  | VBuiltin of builtin * value list
 and ui = UIText of string | UIButton of string * int | UIColumn of ui list | UIRow of ui list | UIDyn of int
 and environment = (string * value) list
 
@@ -29,3 +28,5 @@ val eval : environment -> Ast.expression -> (value, error) result
 val eval_with_builtins :
   (builtin -> value list -> (value, error) result) ->
   environment -> Ast.expression -> (value, error) result
+
+val apply_with_builtins : (builtin -> value list -> (value, error) result) -> value -> value list -> (value, error) result

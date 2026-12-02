@@ -1,4 +1,6 @@
 (** Abstract syntax for uigen programs. *)
+exception Integer_out_of_range of string
+
 type typ =
   | Int
   | Bool
@@ -18,6 +20,7 @@ type expression =
   | Literal of literal
   | Identifier of string
   | Lambda of string * typ * expression
+  | Builtin of string * expression list
   | Apply of expression * expression
   | Let_in of string * typ option * expression * expression
   | If of expression * expression * expression
