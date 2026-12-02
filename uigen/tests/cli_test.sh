@@ -197,3 +197,62 @@ right=<Int>' ] || fail 'merge demo events'
   <span>12 &lt;ready&gt; &amp; waiting</span>
 </div>' ] || fail 'static demo frame'
 [ ! -s "$tmpdir/err" ] || fail 'static demo stderr'
+
+cat >"$tmpdir/type-errors.ui" <<'PROGRAM'
+let a : Bool = 2
+let b = a + 1
+let c = text 2
+render missing
+PROGRAM
+"$exe" "$tmpdir/type-errors.ui" >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted multiple type errors'
+[ ! -s "$tmpdir/out" ] || fail 'type errors produced output'
+[ "$(grep -c ': type error:' "$tmpdir/err")" -eq 3 ] || fail 'independent errors and cascade suppression'
+grep -Fq "$tmpdir/type-errors.ui:1:16: type error: Binding a expects Bool" "$tmpdir/err" || fail 'first type error location'
+grep -Fq "$tmpdir/type-errors.ui:3:14: type error: Argument 1 of text expects String" "$tmpdir/err" || fail 'fallback type error location'
+grep -Fq "$tmpdir/type-errors.ui:4:8: type error: unbound variable: missing" "$tmpdir/err" || fail 'render error location'
+grep -Fq 'help: Use show' "$tmpdir/err" || fail 'type error hint'
+[ "$(grep ': type error:' "$tmpdir/err" | sed -E 's/.*\.ui:([0-9]+):.*/\1/' | tr '\n' ' ')" = '1 3 4 ' ] || fail 'diagnostic ordering'
+
+printf 'event e : Unit\nevent e : Unit\nrender text "x"\n' | "$exe" >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted duplicate event'
+grep -Fq '<stdin>:2:7: type error: duplicate event: e' "$tmpdir/err" || fail 'duplicate event location'
+grep -Fq '<stdin>:1:7: note:' "$tmpdir/err" || fail 'first declaration note'
+
+printf 'render column [text "é"; false]\n' | "$exe" >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted bad list item'
+grep -Fxq '  render column [text "é"; false]' "$tmpdir/err" || fail 'UTF-8 source excerpt'
+grep -Fxq '                           ^^^^^' "$tmpdir/err" || fail 'UTF-8 caret alignment'
+printf 'render show "é"\n' | "$exe" --mode eval >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted string argument to show'
+grep -Fxq '              ^^^' "$tmpdir/err" || fail 'string literal span'
+
+printf 'render column [text "東京"; false]\n' | "$exe" >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted bad wide list item'
+grep -Fxq '                              ^^^^^' "$tmpdir/err" || fail 'wide character caret alignment'
+printf 'render column [text "e\314\201"; false]\n' | "$exe" >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted bad combining list item'
+grep -Fxq '                           ^^^^^' "$tmpdir/err" || fail 'combining character caret alignment'
+printf 'render column [text "👩‍💻"; false]\n' | "$exe" >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted bad joined emoji list item'
+grep -Fxq '                            ^^^^^' "$tmpdir/err" || fail 'joined emoji caret alignment'
+printf 'render show "👩‍💻"\n' | "$exe" --mode eval >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted joined emoji string argument'
+grep -Fxq '              ^^^^' "$tmpdir/err" || fail 'joined emoji underline width'
+printf 'render show "東京"\n' | "$exe" --mode eval >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted wide string argument'
+grep -Fxq '              ^^^^^^' "$tmpdir/err" || fail 'wide string underline width'
+printf 'render show "e\314\201"\n' | "$exe" --mode eval >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted combining string argument'
+grep -Fxq '              ^^^' "$tmpdir/err" || fail 'combining string underline width'
+printf 'render show "a\tb"\n' | "$exe" --mode eval >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted string containing a tab'
+grep -Fxq '              ^^^^^^^^^^^^' "$tmpdir/err" || fail 'tab underline width'
+printf 'render\tshow "x"\n' | "$exe" --mode eval >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted string after a tab'
+printf '                     ^^^\n' >"$tmpdir/caret"
+grep -Fxq "$(cat "$tmpdir/caret")" "$tmpdir/err" || fail 'tab caret alignment'
+
+printf 'render column [text "a\033[31m"; false]\n' | "$exe" >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted control character example'
+grep -Fq '\x1B[31m' "$tmpdir/err" || fail 'escaped terminal control'
+grep -Fxq '                                   ^^^^^' "$tmpdir/err" || fail 'escaped control caret alignment'
+if LC_ALL=C grep -q "$(printf '\033')" "$tmpdir/err"; then fail 'raw terminal control'; fi
+printf 'render show "a\033b"\n' | "$exe" --mode eval >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted control in argument'
+grep -Fxq '              ^^^^^^^^' "$tmpdir/err" || fail 'escaped control underline width'
+
+awk 'BEGIN { printf "render column ["; for (i=0; i<1000; i++) printf "false; "; print "false]" }' >"$tmpdir/long.ui"
+"$exe" "$tmpdir/long.ui" >"$tmpdir/out" 2>"$tmpdir/err" && fail 'accepted long invalid list'
+[ "$(grep -c ': type error:' "$tmpdir/err")" -eq 1001 ] || fail 'long list diagnostic count'
+[ "$(wc -c <"$tmpdir/err")" -lt 400000 ] || fail 'long list diagnostic output bound'
+grep -Fq '...' "$tmpdir/err" || fail 'long list omission marker'
+grep -Fq 'false; false; false; false; false; false; false; false; false]' "$tmpdir/err" || fail 'long list ending excerpt'
+grep -Fq "$tmpdir/long.ui:1:7016: type error: List item 1001" "$tmpdir/err" || fail 'long list final diagnostic location'
+[ "$(tail -n 1 "$tmpdir/err")" = '                                                                 ^^^^^' ] || fail 'long list final caret alignment'

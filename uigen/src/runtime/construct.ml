@@ -138,6 +138,8 @@ let run program =
     | [] -> Ok environment
     | Ast.Let _ :: rest -> collect environment rest
     | Ast.Event_declaration (name, payload_type) :: rest ->
+        let name = name.value in
+        let payload_type = payload_type.value in
         if String_set.mem name !source_names then
           Error (Duplicate_source name)
         else
@@ -158,7 +160,7 @@ let run program =
     | Ast.Let (name, _, expression) :: rest ->
         match evaluate environment expression with
         | Error _ as error -> error
-        | Ok value -> declarations ((name, value) :: environment) rest
+        | Ok value -> declarations ((name.value, value) :: environment) rest
   in
   match collect builtins program.Ast.declarations with
   | Error _ as error -> error

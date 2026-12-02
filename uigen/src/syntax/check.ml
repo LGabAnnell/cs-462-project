@@ -1,9 +1,20 @@
 open Ast
 
-exception Error of string
+type diagnostic = {
+  span : span option;
+  message : string;
+  hint : string option;
+  related : (span * string) option;
+}
 
-let fail message = raise (Error message)
-let expect actual expected = if actual <> expected then fail "type mismatch"
+type expectation = Unconstrained | Expected of typ | Unavailable
+
+let rec string_of_type = function
+  | Int -> "Int" | Bool -> "Bool" | String -> "String" | UI -> "UI" | Unit -> "Unit"
+  | List t -> "List (" ^ string_of_type t ^ ")"
+  | Behaviour t -> "Behaviour (" ^ string_of_type t ^ ")"
+  | Event t -> "Event (" ^ string_of_type t ^ ")"
+  | Arrow (a, b) -> "(" ^ string_of_type a ^ " -> " ^ string_of_type b ^ ")"
 
 let rec plain = function
   | Int | Bool | String | UI | Unit -> true
@@ -19,93 +30,317 @@ let reactive = function
   | "map" | "map2" | "mapE" | "filterE" | "mergeWith" | "fold" | "hold" | "snapshot" -> true
   | _ -> false
 
-let check ?(require_ui = true) program =
-  try
-    let all_events = List.fold_left (fun names -> function
-      | Event_declaration (name, _) ->
-          if List.mem name names then fail ("duplicate event: " ^ name);
-          name :: names
-      | Let _ -> names) [] program.declarations in
-    let binder name = if List.mem name all_events then fail ("event name rebound: " ^ name) in
-    let rec infer env events in_lambda expected expression =
-      let infer' = infer env events in_lambda None in
-      let check_as e t = expect (infer env events in_lambda (Some t) e) t in
-      let result = match expression with
-        | Literal (Integer _) -> Int | Literal (Boolean _) -> Bool
-        | Literal (String_literal _) -> String | Literal Unit_literal -> Unit
-        | Identifier name ->
-            if List.mem name all_events && not (List.mem name events) then fail ("event used before declaration: " ^ name);
-            (match List.assoc_opt name env with Some t -> t | None -> fail ("unbound variable: " ^ name))
-        | Lambda (name, t, body) ->
-            binder name;
-            if not (plain t) then fail "function parameter must have a plain type";
-            let body_t = infer ((name,t)::env) events true None body in
-            if not (plain body_t) then fail "function result must have a plain type";
-            Arrow (t, body_t)
-        | Apply (f, x) ->
-            (match infer' f with Arrow (a,b) -> check_as x a; b | _ -> fail "application of non-function")
-        | Let_in (name, annotation, value, body) ->
-            binder name;
-            Option.iter (fun t -> if not (valid_type t) then fail "invalid annotation") annotation;
-            let t = infer env events in_lambda annotation value in
-            Option.iter (expect t) annotation;
-            infer ((name,t)::env) events in_lambda expected body
-        | If (condition, yes, no) ->
-            check_as condition Bool;
-            let t = infer env events in_lambda expected yes in
-            check_as no t; t
-        | Binary (op,a,b) ->
-            (match op with
-             | Add | Subtract | Multiply -> check_as a Int; check_as b Int; Int
-             | Less_than -> check_as a Int; check_as b Int; Bool
-             | Concat -> check_as a String; check_as b String; String
-             | Equal -> let t = infer' a in
-                 if not (List.mem t [Int; Bool; String]) then fail "invalid equality type";
-                 check_as b t; Bool)
-        | List_literal [] ->
-            (match expected with Some (List UI) -> List UI | _ -> fail "empty list requires List UI context")
-        | List_literal (x::xs) ->
-            let element = match expected with Some (List t) -> Some t | _ -> None in
-            let t = infer env events in_lambda element x in
-            if not (plain t) then fail "list element must have a plain type";
-            List.iter (fun e -> check_as e t) xs; List t
-        | Builtin (name, args) ->
-            if in_lambda && reactive name then fail (name ^ " cannot appear inside a function body");
-            let arrow = function Arrow (a,b) when plain a && plain b -> a,b | _ -> fail "expected plain function" in
-            let event = function Event a when plain a -> a | _ -> fail "expected event" in
-            let behaviour = function Behaviour a when plain a -> a | _ -> fail "expected behaviour" in
-            (match name, args with
-            | "show", [x] -> check_as x Int; String
-            | "text", [x] -> check_as x String; UI
-            | ("column" | "row"), [x] -> check_as x (List UI); UI
-            | "dyn", [x] -> check_as x (Behaviour UI); UI
-            | "button", [label; Identifier name] ->
-                check_as label String;
-                if not (List.mem name events) then fail "button requires a declared event name";
-                check_as (Identifier name) (Event Unit); UI
-            | "button", _ -> fail "button requires a declared event name"
-            | "map", [f;b] -> let a,c = arrow (infer' f) in check_as b (Behaviour a); Behaviour c
-            | "map2", [f;x;y] -> let a,r = arrow (infer' f) in let b,c = arrow r in check_as x (Behaviour a); check_as y (Behaviour b); Behaviour c
-            | "mapE", [f;e] -> let a,b = arrow (infer' f) in check_as e (Event a); Event b
-            | "filterE", [f;e] -> let a,b = arrow (infer' f) in expect b Bool; check_as e (Event a); Event a
-            | "mergeWith", [f;x;y] -> let a,r = arrow (infer' f) in let b,c = arrow r in expect a b; expect a c; check_as x (Event a); check_as y (Event a); Event a
-            | "fold", [z;f;e] -> let a = event (infer' e) in let b,r = arrow (infer' f) in let f_a,result = arrow r in expect a f_a; expect b result; check_as z b; Behaviour b
-            | "hold", [z;e] -> let a = event (infer' e) in check_as z a; Behaviour a
-            | "snapshot", [f;e;b] -> let a = event (infer' e) in let x = behaviour (infer' b) in let f_a,r = arrow (infer' f) in let f_x,c = arrow r in expect a f_a; expect x f_x; Event c
-            | _ -> fail "invalid built-in application")
-      in
-      Option.iter (expect result) expected; result
+let check_all ?(require_ui = true) (program : Ast.program) =
+  let diagnostics = ref [] in
+  let count = ref 0 in
+  let report ?hint ?related span message =
+    incr count;
+    diagnostics := { span; message; hint; related } :: !diagnostics
+  in
+  let first_events = Hashtbl.create 16 in
+  List.iter (function
+    | Event_declaration (name, _) ->
+        if not (Hashtbl.mem first_events name.value) then Hashtbl.add first_events name.value name.span
+    | Let _ -> ()) program.declarations;
+  let binder name =
+    if Hashtbl.mem first_events name.value then (
+      report name.span ("event name rebound: " ^ name.value ^ ". Event names cannot be used for other bindings");
+      false
+    ) else true
+  in
+  let annotation_valid annotation =
+    match annotation with
+    | Some t when not (valid_type t.value) ->
+        report t.span ("Invalid annotation " ^ string_of_type t.value ^ ". Reactive types must contain plain types and cannot be nested inside other types");
+        false
+    | _ -> true
+  in
+  let rec infer env events in_lambda expected context (expression : expression) =
+    let before = !count in
+    let infer_free e = infer env events in_lambda Unconstrained "Expression" e in
+    let infer_as e t label = infer env events in_lambda (Expected t) label e in
+    let infer_unknown e = infer env events in_lambda Unavailable "Expression" e in
+    let mismatch span label expected actual =
+      if expected <> actual then
+        let hint =
+          if label = "Argument 1 of text" && actual = Int then
+            Some "Use show to convert an Int to a String."
+          else None in
+        report ?hint span (Printf.sprintf "%s expects %s, but this expression has type %s" label (string_of_type expected) (string_of_type actual))
     in
-    let rec declarations env events = function
-      | [] -> let typ = infer env events false (if require_ui then Some UI else None) program.render in Ok typ
-      | Event_declaration (name,t) :: rest ->
-          if not (List.mem t [Int; Bool; String; Unit]) then fail "event payload must be scalar";
-          declarations ((name,Event t)::env) (name::events) rest
-      | Let (name, annotation, value) :: rest ->
-          binder name;
-          Option.iter (fun t -> if not (valid_type t) then fail "invalid annotation") annotation;
-          let t = infer env events false annotation value in
-          Option.iter (expect t) annotation;
-          declarations ((name,t)::env) events rest
-    in declarations [] [] program.declarations
-  with Error message -> Error message
+    let check_pair span label expected actual =
+      match expected, actual with
+      | Some expected, Some actual -> mismatch span label expected actual
+      | _ -> ()
+    in
+    let function_type label (e : expression) t =
+      match t with
+      | Some (Arrow (a, b)) when plain a && plain b -> Some (a, b)
+      | Some t -> report e.span (Printf.sprintf "%s expects a plain function, but this expression has type %s" label (string_of_type t)); None
+      | None -> None
+    in
+    let second_parameter name (e : expression) t =
+      match t with
+      | Arrow (a, b) when plain a && plain b -> Some (a, b)
+      | t ->
+          report e.span (Printf.sprintf "%s callback must take a second parameter, but returns %s after its first parameter" name (string_of_type t));
+          None
+    in
+    let event_type label (e : expression) t =
+      match t with
+      | Some (Event a) when plain a -> Some a
+      | Some t -> report e.span (Printf.sprintf "%s expects an Event, but this expression has type %s" label (string_of_type t)); None
+      | None -> None
+    in
+    let behaviour_type label (e : expression) t =
+      match t with
+      | Some (Behaviour a) when plain a -> Some a
+      | Some t -> report e.span (Printf.sprintf "%s expects a Behaviour, but this expression has type %s" label (string_of_type t)); None
+      | None -> None
+    in
+    let argument e expected label =
+      match expected with
+      | Some t -> infer_as e t label
+      | None -> infer_unknown e
+    in
+    let parent_argument e payload kind label =
+      match payload with
+      | Some t ->
+          let expected = if kind = `Behaviour then Behaviour t else Event t in
+          ignore (infer_as e expected label); None
+      | None ->
+          let actual = infer_unknown e in
+          if kind = `Behaviour then behaviour_type label e actual
+          else event_type label e actual
+    in
+    let arg name n = Printf.sprintf "Argument %d of %s" n name in
+    let result = match expression.value with
+      | Literal (Integer _) -> Some Int
+      | Literal (Boolean _) -> Some Bool
+      | Literal (String_literal _) -> Some String
+      | Literal Unit_literal -> Some Unit
+      | Identifier name ->
+          (match List.assoc_opt name env with
+           | Some t -> t
+           | None when Hashtbl.mem first_events name && not (List.mem name events) ->
+               report expression.span ("event used before declaration: " ^ name ^ ". Declare this event before using it"); None
+           | None -> report expression.span ("unbound variable: " ^ name ^ ". Declare it before use"); None)
+      | Lambda (name, annotation, body) ->
+          let binding_ok = binder name in
+          let type_ok = plain annotation.value in
+          if not type_ok then report annotation.span ("Function parameter " ^ name.value ^ " must have a plain type, but has " ^ string_of_type annotation.value);
+          let env = (name.value, if binding_ok && type_ok then Some annotation.value else None) :: env in
+          let body_t = infer env events true Unconstrained "Function body" body in
+          (match body_t with
+           | Some t when not (plain t) -> report body.span ("Function result must have a plain type, but has " ^ string_of_type t); None
+           | Some t when type_ok -> Some (Arrow (annotation.value, t))
+           | _ -> None)
+      | Apply (f, x) ->
+          let ft = infer_free f in
+          (match ft with
+           | Some (Arrow (a, b)) -> ignore (infer_as x a "Function argument"); Some b
+           | Some t -> report f.span ("Cannot apply an expression of type " ^ string_of_type t ^ ". A function is required"); ignore (infer_unknown x); None
+           | None -> ignore (infer_unknown x); None)
+      | Let_in (name, annotation, value, body) ->
+          let binding_ok = binder name in
+          let annotation_ok = annotation_valid annotation in
+          let expectation = match annotation with
+            | Some t when annotation_ok -> Expected t.value
+            | Some _ -> Unavailable
+            | None -> Unconstrained in
+          let value_t = infer env events in_lambda expectation ("Binding " ^ name.value) value in
+          let env = (name.value, if binding_ok && annotation_ok then value_t else None) :: env in
+          infer env events in_lambda expected context body
+      | If (condition, yes, no) ->
+          ignore (infer_as condition Bool "If condition");
+          let yes_t = infer env events in_lambda expected "Then branch" yes in
+          let no_expected = match yes_t, expected with
+            | Some t, _ -> Some t
+            | None, Expected t -> Some t
+            | None, _ -> None in
+          ignore (argument no no_expected "Else branch"); yes_t
+      | Binary (op, left, right) ->
+          (match op with
+           | Add | Subtract | Multiply | Less_than | Concat ->
+               let symbol, operand, result = match op with
+                 | Add -> "+", Int, Int | Subtract -> "-", Int, Int
+                 | Multiply -> "*", Int, Int | Less_than -> "<", Int, Bool
+                 | _ -> "^", String, String in
+               ignore (infer_as left operand ("Left operand of " ^ symbol));
+               ignore (infer_as right operand ("Right operand of " ^ symbol)); Some result
+           | Equal ->
+               let comparable = function
+                 | Some (Int | Bool | String as t) -> Some t
+                 | _ -> None in
+               let left_t = infer_free left in
+               let left_comparable = comparable left_t in
+               (match left_t, left_comparable with Some t, None ->
+                  report left.span ("Equality supports Int, Bool, or String, but the left operand has type " ^ string_of_type t)
+                | _ -> ());
+               let right_t = match left_comparable with
+                 | Some _ -> infer_free right
+                 | None -> infer_unknown right in
+               let right_comparable = comparable right_t in
+               (match right_t, right_comparable with Some t, None ->
+                  report right.span ("Equality supports Int, Bool, or String, but the right operand has type " ^ string_of_type t)
+                | _ -> ());
+               (match left_comparable, right_comparable with
+                | Some l, Some r ->
+                    mismatch right.span "Right operand of ==" l r
+                | _ -> ()); Some Bool)
+      | List_literal [] ->
+          (match expected with
+           | Expected (List UI) -> Some (List UI)
+           | Unavailable -> None
+           | _ -> report expression.span "An empty list requires a List UI context"; None)
+      | List_literal (first :: rest) ->
+          let element_expected = match expected with
+            | Expected (List t) -> Expected t
+            | Unavailable -> Unavailable
+            | _ -> Unconstrained in
+          let first_t = infer env events in_lambda element_expected "List item 1" first in
+          (match first_t with
+           | Some t when not (plain t) -> report first.span ("List elements must have a plain type, but this item has type " ^ string_of_type t)
+           | _ -> ());
+          let remaining_expected = match first_t, element_expected with
+            | Some t, _ when plain t -> Some t
+            | _, Expected t -> Some t
+            | _ -> None in
+          ignore (List.fold_left (fun (expected, i) e ->
+            let actual = argument e expected (Printf.sprintf "List item %d" i) in
+            (match actual with
+             | Some t when not (plain t) -> report e.span ("List elements must have a plain type, but this item has type " ^ string_of_type t)
+             | _ -> ());
+            let expected = match expected, actual with
+              | None, Some t when plain t -> Some t
+              | _ -> expected in
+            expected, i + 1) (remaining_expected, 2) rest);
+          Option.map (fun t -> List t) first_t
+      | Builtin (name, args) ->
+          if in_lambda && reactive name then report expression.span (name ^ " cannot appear inside a function body. Create reactive values outside functions");
+          (match name, args with
+           | "show", [x] -> ignore (infer_as x Int (arg name 1)); Some String
+           | "text", [x] -> ignore (infer_as x String (arg name 1)); Some UI
+           | ("column" | "row"), [x] -> ignore (infer_as x (List UI) (arg name 1)); Some UI
+           | "dyn", [x] -> ignore (infer_as x (Behaviour UI) (arg name 1)); Some UI
+           | "button", [label; event] ->
+               ignore (infer_as label String (arg name 1));
+               (match event.value with
+                | Identifier n when List.mem n events -> ignore (infer_as event (Event Unit) (arg name 2))
+                | Identifier n when Hashtbl.mem first_events n -> ignore (infer_free event)
+                | _ -> report event.span "Argument 2 of button must be the name of a declared Unit event";
+                    (match event.value with Identifier _ -> () | _ -> ignore (infer_unknown event)));
+               Some UI
+           | ("map" | "mapE" | "filterE"), [f; parent] ->
+               let ft = infer_free f in
+               let parts = function_type (arg name 1) f ft in
+               let a = Option.map fst parts in
+               let b = Option.map snd parts in
+               if name = "filterE" then check_pair f.span "filterE callback result" (Some Bool) b;
+               ignore (parent_argument parent a (if name = "map" then `Behaviour else `Event) (arg name 2));
+               (match name, a, b with
+                | "map", _, Some b -> Some (Behaviour b)
+                | "mapE", _, Some b -> Some (Event b)
+                | "filterE", Some a, _ -> Some (Event a)
+                | _ -> None)
+           | ("map2" | "mergeWith"), [f; left; right] ->
+               let ft = infer_free f in
+               let first = function_type (arg name 1) f ft in
+               let second = match first with
+                 | Some (_, t) -> second_parameter name f t
+                 | None -> None in
+               let a = Option.map fst first in
+               let b = Option.map fst second in
+               let c = Option.map snd second in
+               if name = "mergeWith" then (
+                 check_pair f.span "mergeWith callback second parameter" a b;
+                 check_pair f.span "mergeWith callback result" a c
+               );
+               let kind = if name = "map2" then `Behaviour else `Event in
+               let left_payload = parent_argument left a kind (arg name 2) in
+               let right_payload = parent_argument right (if name = "mergeWith" then a else b) kind (arg name 3) in
+               if name = "mergeWith" && a = None then
+                 check_pair right.span (arg name 3 ^ " payload") left_payload right_payload;
+               (match name, a, c with
+                | "map2", _, Some c -> Some (Behaviour c)
+                | "mergeWith", Some a, _ -> Some (Event a)
+                | _ -> None)
+           | "hold", [initial; event] ->
+               let event_t = infer_free event in
+               let payload = event_type (arg name 2) event event_t in
+               ignore (argument initial payload (arg name 1));
+               Option.map (fun t -> Behaviour t) payload
+           | "fold", [initial; f; event] ->
+               let event_t = infer_free event in
+               let payload = event_type (arg name 3) event event_t in
+               let ft = infer_free f in
+               let first = function_type (arg name 2) f ft in
+               let second = match first with
+                 | Some (_, t) -> second_parameter name f t
+                 | None -> None in
+               let accumulator = Option.map fst first in
+               check_pair f.span "fold callback event parameter" payload (Option.map fst second);
+               check_pair f.span "fold callback result" accumulator (Option.map snd second);
+               ignore (argument initial accumulator (arg name 1));
+               Option.map (fun t -> Behaviour t) accumulator
+           | "snapshot", [f; event; behaviour] ->
+               let event_t = infer_free event in
+               let payload = event_type (arg name 2) event event_t in
+               let behaviour_t = infer_free behaviour in
+               let current = behaviour_type (arg name 3) behaviour behaviour_t in
+               let ft = infer_free f in
+               let first = function_type (arg name 1) f ft in
+               let second = match first with
+                 | Some (_, t) -> second_parameter name f t
+                 | None -> None in
+               check_pair f.span "snapshot callback event parameter" payload (Option.map fst first);
+               check_pair f.span "snapshot callback behaviour parameter" current (Option.map fst second);
+               Option.map (fun (_, t) -> Event t) second
+           | _ ->
+               report expression.span ("Invalid application of built-in " ^ name ^ ". Check its name and number of arguments");
+               List.iter (fun e -> ignore (infer_unknown e)) args; None)
+    in
+    (match expected, result with
+     | Expected t, Some actual when !count = before && t <> actual -> mismatch expression.span context t actual
+     | _ -> ());
+    if !count = before then result else None
+  in
+  let rec declarations env events = function
+    | [] -> infer env events false (if require_ui then Expected UI else Unconstrained) "Render expression" program.render
+    | Event_declaration (name, payload) :: rest ->
+        let first_span = Hashtbl.find first_events name.value in
+        let valid = List.mem payload.value [Int; Bool; String; Unit] in
+        let duplicate = List.mem name.value events in
+        if duplicate then (
+          let related = Option.map (fun span -> span, "First declaration is here") first_span in
+          report ?related name.span ("duplicate event: " ^ name.value)
+        );
+        if not valid then report payload.span ("Event " ^ name.value ^ " must have an Int, Bool, String, or Unit payload, but has " ^ string_of_type payload.value);
+        if duplicate then
+          declarations env events rest
+        else
+          declarations ((name.value, if valid then Some (Event payload.value) else None) :: env) (name.value :: events) rest
+    | Let (name, annotation, value) :: rest ->
+        let binding_ok = binder name in
+        let annotation_ok = annotation_valid annotation in
+        let expected = match annotation with
+          | Some t when annotation_ok -> Expected t.value
+          | Some _ -> Unavailable
+          | None -> Unconstrained in
+        let value_t = infer env events false expected ("Binding " ^ name.value) value in
+        let env = (name.value, if binding_ok && annotation_ok then value_t else None) :: env in
+        declarations env events rest
+  in
+  let typ = declarations [] [] program.declarations in
+  let order d = match d.span with Some s -> s.start_pos.Lexing.pos_cnum | None -> max_int in
+  let errors = List.stable_sort (fun a b -> compare (order a) (order b)) (List.rev !diagnostics) in
+  match errors, typ with
+  | [], Some typ -> Ok typ
+  | [], None -> Error [{ span = program.render.span; message = "Could not determine the render type"; hint = None; related = None }]
+  | errors, _ -> Error errors
+
+let check ?(require_ui = true) program =
+  match check_all ~require_ui program with
+  | Ok typ -> Ok typ
+  | Error (error :: _) -> Error error.message
+  | Error [] -> assert false

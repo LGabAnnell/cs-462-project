@@ -2,22 +2,22 @@ open Uigen
 open Ast
 open Construct
 
-let id x = Identifier x
-let int n = Literal (Integer n)
-let app name args = Builtin (name, args)
-let let_ name expression = Let (name, None, expression)
-let fn name body = Lambda (name, Int, body)
+let id x = unlocated (Identifier x)
+let int n = unlocated (Literal (Integer n))
+let app name args = unlocated (Builtin (name, args))
+let let_ name expression = Let (unlocated name, None, expression)
+let fn name body = unlocated (Lambda (unlocated name, unlocated Int, body))
 let check condition message = if not condition then failwith message
 let node graph id = Option.get (find_node graph id)
 let value graph id = (node graph id).contents
 
 let () =
   let program = { declarations = [
-    Event_declaration ("reading", Int); Event_declaration ("capture", Unit);
+    Event_declaration (unlocated "reading", unlocated Int); Event_declaration (unlocated "capture", unlocated Unit);
     let_ "current" (app "hold" [int 0; id "reading"]);
-    let_ "twice" (app "map" [fn "x" (Binary (Multiply,id "x",int 2)); id "current"]);
-    let_ "sum" (app "map2" [fn "x" (fn "y" (Binary (Add,id "x",id "y"))); id "current"; id "twice"]);
-    let_ "sample" (app "snapshot" [Lambda ("u",Unit,fn "x" (id "x")); id "capture"; id "sum"]);
+    let_ "twice" (app "map" [fn "x" (unlocated (Binary (Multiply,id "x",int 2))); id "current"]);
+    let_ "sum" (app "map2" [fn "x" (fn "y" (unlocated (Binary (Add,id "x",id "y")))); id "current"; id "twice"]);
+    let_ "sample" (app "snapshot" [unlocated (Lambda (unlocated "u", unlocated Unit, fn "x" (id "x"))); id "capture"; id "sum"]);
     let_ "saved" (app "hold" [int 0; id "sample"])
   ]; render = id "saved" } in
   let initial = match run program with Ok value -> value | Error _ -> failwith "construction" in
@@ -43,18 +43,18 @@ let () =
     match run program with
     | Error error when predicate error -> ()
     | _ -> failwith "expected construction error" in
-  let source = Event_declaration ("e", Unit) in
+  let source = Event_declaration (unlocated "e", unlocated Unit) in
   let program render = { declarations = [source]; render } in
   error (program (app "mapE" [int 0; id "e"]))
     (function Evaluation_error (Eval.Invalid_callback (Eval.VInt 0)) -> true | _ -> false);
   error (program (app "map" [fn "x" (id "x"); id "e"]))
     (function Evaluation_error (Eval.Invalid_parent (Eval.Behaviour_parent, Eval.VNode 0)) -> true | _ -> false);
-  error (program (app "button" [Literal (String_literal "bad"); int 0]))
+  error (program (app "button" [unlocated (Literal (String_literal "bad")); int 0]))
     (function Evaluation_error (Eval.Invalid_builtin_arguments _) -> true | _ -> false);
   error (program (app "dyn" [id "e"]))
     (function Evaluation_error (Eval.Invalid_builtin_arguments _) -> true | _ -> false);
-  let render = app "column" [List_literal [
-    app "row" [List_literal [app "text" [app "show" [int 42]]]];
-    app "button" [Literal (String_literal "Go"); id "e"]]] in
+  let render = app "column" [unlocated (List_literal [
+    app "row" [unlocated (List_literal [app "text" [app "show" [int 42]]])];
+    app "button" [unlocated (Literal (String_literal "Go")); id "e"]])] in
   let result = match run (program render) with Ok result -> result | Error _ -> failwith "UI construction" in
   check (result.value = Eval.VUI (Eval.UIColumn [Eval.UIRow [Eval.UIText "42"]; Eval.UIButton ("Go",0)])) "UI constructors"

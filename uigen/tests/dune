@@ -19,3 +19,8 @@
  (name construct_test)
  (modules construct_test)
  (libraries uigen))
+
+(test
+ (name check_test)
+ (modules check_test)
+ (libraries uigen))

@@ -32,7 +32,12 @@ rule token = parse
       with Failure _ | Exit -> raise (Error ("Integer out of range: " ^ n))
     }
   | identifier as name { keyword name }
-  | '"' { string_literal (Buffer.create 32) lexbuf }
+  | '"' {
+      let start_pos = Lexing.lexeme_start_p lexbuf in
+      let token = string_literal (Buffer.create 32) lexbuf in
+      lexbuf.Lexing.lex_start_p <- start_pos;
+      token
+    }
   | "->" { ARROW } | "==" { EQUAL }
   | '(' { LPAREN } | ')' { RPAREN } | '[' { LBRACKET } | ']' { RBRACKET }
   | ':' { COLON } | ';' { SEMICOLON } | '=' { ASSIGN }

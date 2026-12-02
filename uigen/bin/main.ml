@@ -45,11 +45,11 @@ let evaluate program =
   let rec declarations environment = function
     | [] -> Eval.eval_with_builtins Construct.pure_builtin environment program.Ast.render |> Result.map_error string_of_error
     | Ast.Event_declaration (name, _) :: _ ->
-        Error ("event declaration " ^ name ^ " is unsupported in eval mode")
+        Error ("event declaration " ^ name.value ^ " is unsupported in eval mode")
     | Ast.Let (name, _, expression) :: rest ->
         (match Eval.eval_with_builtins Construct.pure_builtin environment expression with
          | Error error -> Error (string_of_error error)
-         | Ok value -> declarations ((name, value) :: environment) rest)
+         | Ok value -> declarations ((name.value, value) :: environment) rest)
   in
   declarations [] program.Ast.declarations
 
@@ -121,48 +121,55 @@ let parse_declarations source text =
   Lexing.set_filename lexbuf source;
   let rec boundaries result =
     let token = Lexer.token lexbuf in
-    let offset = (Lexing.lexeme_start_p lexbuf).Lexing.pos_cnum in
+    let position = Lexing.lexeme_start_p lexbuf in
     match token with
     | Parser.EOF -> List.rev result
-    | Parser.LET | Parser.EVENT | Parser.RENDER -> boundaries (offset :: result)
+    | Parser.LET | Parser.EVENT | Parser.RENDER -> boundaries (position :: result)
     | _ -> boundaries result
   in
   let positions =
     try boundaries [] with Lexer.Error message ->
       raise (Lexical_error_at (location lexbuf, message))
   in
-  let parse_text text =
-    try Some (Parser.program Lexer.token (Lexing.from_string text))
+  let parse_text position text =
+    let fragment = Lexing.from_string text in
+    Lexing.set_filename fragment source;
+    Lexing.set_position fragment position;
+    try Some (Parser.program Lexer.token fragment)
     with Parsing.Parse_error | Lexer.Error _ | Ast.Integer_out_of_range _ -> None
   in
   let length = String.length text in
   let cache = Hashtbl.create 16 in
-  let rec parse_from start =
+  let rec parse_from position =
+    let start = position.Lexing.pos_cnum in
     match Hashtbl.find_opt cache start with
     | Some result -> result
     | None ->
-      let result = parse_uncached start in
+      let result = parse_uncached position in
       Hashtbl.add cache start result;
       result
-  and parse_uncached start =
+  and parse_uncached position =
+    let start = position.Lexing.pos_cnum in
     let remainder = String.sub text start (length - start) in
-    match parse_text remainder with
+    match parse_text position remainder with
     | Some program -> Some program
-    | None -> try_boundaries start positions
-  and try_boundaries start = function
+    | None -> try_boundaries position positions
+  and try_boundaries position = function
     | [] -> None
-    | boundary :: rest when boundary <= start -> try_boundaries start rest
+    | boundary :: rest when boundary.Lexing.pos_cnum <= position.Lexing.pos_cnum ->
+        try_boundaries position rest
     | boundary :: rest ->
-        let part = String.sub text start (boundary - start) in
-        match parse_text (part ^ "\nrender 0") with
+        let start = position.Lexing.pos_cnum in
+        let part = String.sub text start (boundary.Lexing.pos_cnum - start) in
+        match parse_text position (part ^ "\nrender 0") with
         | Some { Ast.declarations = [declaration]; _ } ->
             (match parse_from boundary with
              | Some program ->
                  Some { program with Ast.declarations = declaration :: program.Ast.declarations }
-             | None -> try_boundaries start rest)
-        | _ -> try_boundaries start rest
+             | None -> try_boundaries position rest)
+        | _ -> try_boundaries position rest
   in
-  parse_from 0
+  parse_from { Lexing.pos_fname = source; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 }
 
 let read_all channel =
   let buffer = Buffer.create 4096 in
@@ -173,6 +180,106 @@ let read_all channel =
     | count -> Buffer.add_subbytes buffer bytes 0 count; read ()
   in
   read ()
+
+let string_of_position position =
+  Printf.sprintf "%s:%d:%d" position.Lexing.pos_fname position.Lexing.pos_lnum
+    (position.Lexing.pos_cnum - position.Lexing.pos_bol + 1)
+
+let print_span text (span : Ast.span) =
+  let start = span.start_pos in
+  let line_start = start.Lexing.pos_bol in
+  let text_length = String.length text in
+  if line_start >= 0 && line_start <= text_length then begin
+    let start_offset = max line_start (min start.Lexing.pos_cnum text_length) in
+    let window_start = ref (max line_start (start_offset - 60)) in
+    let initial_start = !window_start in
+    while !window_start > line_start && initial_start - !window_start < 3 &&
+          Char.code text.[!window_start] land 0xc0 = 0x80 do
+      decr window_start
+    done;
+    let window_limit = min text_length (start_offset + 100) in
+    let window_end = ref start_offset in
+    while !window_end < window_limit && text.[!window_end] <> '\n' do
+      incr window_end
+    done;
+    let initial_end = !window_end in
+    while !window_end < text_length && !window_end - initial_end < 3 && text.[!window_end] <> '\n' &&
+          Char.code text.[!window_end] land 0xc0 = 0x80 do
+      incr window_end
+    done;
+    let prefix = if !window_start > line_start then "..." else "" in
+    let suffix = if !window_end < text_length && text.[!window_end] <> '\n' then "..." else "" in
+    let excerpt = Buffer.create 180 in
+    Buffer.add_string excerpt prefix;
+    let column = ref (2 + String.length prefix) in
+    let caret_start = ref None in
+    let caret_end = ref None in
+    let index = ref !window_start in
+    let add_rendered length rendered cells =
+      let end_index = !index + length in
+      if start_offset < end_index && !caret_start = None then caret_start := Some !column;
+      if span.end_pos.Lexing.pos_cnum <= !index && !caret_end = None then caret_end := Some !column;
+      Buffer.add_string excerpt rendered;
+      column := !column + cells;
+      if span.end_pos.Lexing.pos_cnum < end_index && !caret_end = None then caret_end := Some !column;
+      index := end_index
+    in
+    let escaped code =
+      code < 32 || (code >= 127 && code <= 159) || code = 0x061c ||
+      code = 0x200e || code = 0x200f || (code >= 0x2028 && code <= 0x202e) ||
+      (code >= 0x2066 && code <= 0x2069)
+    in
+    while !index < !window_end do
+      let decoded = String.get_utf_8_uchar text !index in
+      let valid = Uchar.utf_decode_is_valid decoded in
+      let length = if valid then Uchar.utf_decode_length decoded else 1 in
+      let code = Uchar.to_int (Uchar.utf_decode_uchar decoded) in
+      if code = 9 && valid then begin
+        let width = 8 - !column mod 8 in
+        add_rendered length (String.make width ' ') width
+      end else if not valid then begin
+        let rendered = Printf.sprintf "\\x%02X" (Char.code text.[!index]) in
+        add_rendered length rendered (String.length rendered)
+      end else if escaped code then begin
+        let rendered = if code <= 255 then Printf.sprintf "\\x%02X" code else Printf.sprintf "\\u{%04X}" code in
+        add_rendered length rendered (String.length rendered)
+      end else begin
+        let run_end = ref (!index + length) in
+        let scanning = ref true in
+        while !run_end < !window_end && !scanning do
+          let next = String.get_utf_8_uchar text !run_end in
+          let next_code = Uchar.to_int (Uchar.utf_decode_uchar next) in
+          if not (Uchar.utf_decode_is_valid next) || escaped next_code then scanning := false
+          else run_end := !run_end + Uchar.utf_decode_length next
+        done;
+        let run = String.sub text !index (!run_end - !index) in
+        Uuseg_string.fold_utf_8 `Grapheme_cluster (fun () cluster ->
+          let cells = ref 0 in
+          let offset = ref 0 in
+          while !offset < String.length cluster do
+            let decoded = String.get_utf_8_uchar cluster !offset in
+            cells := max !cells (max 0 (Uucp.Break.tty_width_hint (Uchar.utf_decode_uchar decoded)));
+            offset := !offset + Uchar.utf_decode_length decoded
+          done;
+          add_rendered (String.length cluster) cluster !cells) () run
+      end
+    done;
+    let caret_start = Option.value !caret_start ~default:!column in
+    let caret_end = Option.value !caret_end ~default:!column in
+    Printf.eprintf "  %s%s\n%s%s\n" (Buffer.contents excerpt) suffix
+      (String.make caret_start ' ') (String.make (max 1 (caret_end - caret_start)) '^')
+  end
+
+let print_diagnostic text (diagnostic : Check.diagnostic) =
+  (match diagnostic.span with
+   | Some span ->
+       Printf.eprintf "%s: type error: %s\n" (string_of_position span.start_pos) diagnostic.message;
+       print_span text span
+   | None -> Printf.eprintf "type error: %s\n" diagnostic.message);
+  Option.iter (fun hint -> Printf.eprintf "  help: %s\n" hint) diagnostic.hint;
+  Option.iter (fun (span, message) ->
+    Printf.eprintf "%s: note: %s\n" (string_of_position span.Ast.start_pos) message;
+    print_span text span) diagnostic.related
 
 let escape s =
   let buffer = Buffer.create (String.length s) in
@@ -231,7 +338,7 @@ let event_line graph line =
               let payload, after = match following with
                 | Parser.ASSIGN, eq_start, eq_end when eq_start = finish ->
                     let tok, lit_start, lit_end = next () in
-                    if lit_start <> eq_end && not (match tok with Parser.STRING _ -> eq_end < String.length line && line.[eq_end] = '"' | _ -> false) then raise (Failure "missing payload");
+                    if lit_start <> eq_end then raise (Failure "missing payload");
                     (match tok with
                      | Parser.INTEGER n -> Eval.VInt n, next ()
                      | Parser.MINUS ->
@@ -304,8 +411,8 @@ let run mode ~source_has_file source channel =
         | Some program -> program
         | None -> raise Parsing.Parse_error
     in
-    (match Check.check ~require_ui:(mode = Auto) program with
-     | Error message -> prerr_endline ("Type or syntax error: " ^ message); 1
+    (match Check.check_all ~require_ui:(mode = Auto) program with
+     | Error diagnostics -> List.iter (print_diagnostic text) diagnostics; 1
      | Ok _ ->
        match mode with
        | Construct -> construct program

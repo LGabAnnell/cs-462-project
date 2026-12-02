@@ -3,4 +3,4 @@
 (executable
  (name main)
  (public_name uigen)
- (libraries uigen))
+ (libraries uigen uucp uuseg.string))

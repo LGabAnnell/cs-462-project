@@ -1,0 +1,4 @@
+event reading : Int
+let keep = fn (n : Int) -> n + 1
+let selected = filterE keep reading
+render text "Readings"

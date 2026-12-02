@@ -1,0 +1,101 @@
+open Uigen
+open Ast
+
+let id x = unlocated (Identifier x)
+let int n = unlocated (Literal (Integer n))
+let bool b = unlocated (Literal (Boolean b))
+let string s = unlocated (Literal (String_literal s))
+let fn name typ body = unlocated (Lambda (unlocated name, unlocated typ, body))
+let builtin name args = unlocated (Builtin (name, args))
+let program declarations render = { declarations; render }
+let event name typ = Event_declaration (unlocated name, unlocated typ)
+let let_ name value = Let (unlocated name, None, value)
+
+let errors ?(require_ui = false) p =
+  match Check.check_all ~require_ui p with
+  | Ok t -> failwith ("Expected errors, got " ^ Check.string_of_type t)
+  | Error errors -> errors
+
+let ok ?(require_ui = false) name p expected =
+  match Check.check_all ~require_ui p with
+  | Ok actual when actual = expected -> ()
+  | Ok actual -> failwith (name ^ " returned " ^ Check.string_of_type actual)
+  | Error es -> failwith (name ^ " rejected: " ^ String.concat "; " (List.map (fun (e : Check.diagnostic) -> e.message) es))
+
+let contains text fragment =
+  let len = String.length fragment in
+  let rec loop i =
+    i + len <= String.length text && (String.sub text i len = fragment || loop (i + 1)) in
+  loop 0
+
+let expect_errors name p fragments =
+  let es = errors p in
+  if List.length es <> List.length fragments then
+    failwith (name ^ " produced " ^ string_of_int (List.length es) ^ " errors: " ^
+      String.concat "; " (List.map (fun (e : Check.diagnostic) -> e.message) es));
+  List.iter2 (fun (e : Check.diagnostic) fragment ->
+    if not (contains e.message fragment) then failwith (name ^ " missing " ^ fragment ^ " in " ^ e.message)) es fragments
+
+let () =
+  let inc = fn "n" Int (unlocated (Binary (Add, id "n", int 1))) in
+  let plus = fn "a" Int (fn "b" Int (unlocated (Binary (Add, id "a", id "b")))) in
+  let ev = event "e" Int in
+  let declarations = [ev; event "click" Unit; let_ "held" (builtin "hold" [int 0; id "e"])] in
+  let one name args typ = ok name (program declarations (builtin name args)) typ in
+  one "show" [int 1] String;
+  one "text" [string "hello"] UI;
+  one "button" [string "go"; id "click"] UI;
+  one "column" [unlocated (List_literal [])] UI;
+  one "row" [unlocated (List_literal [])] UI;
+  one "dyn" [builtin "map" [fn "n" Int (builtin "text" [builtin "show" [id "n"]]); id "held"]] UI;
+  one "map" [inc; id "held"] (Behaviour Int);
+  one "map2" [plus; id "held"; id "held"] (Behaviour Int);
+  one "mapE" [inc; id "e"] (Event Int);
+  one "filterE" [fn "n" Int (unlocated (Binary (Less_than, id "n", int 3))); id "e"] (Event Int);
+  one "mergeWith" [plus; id "e"; id "e"] (Event Int);
+  one "fold" [int 0; plus; id "e"] (Behaviour Int);
+  one "hold" [int 0; id "e"] (Behaviour Int);
+  one "snapshot" [plus; id "e"; id "held"] (Event Int);
+  let ui_event = builtin "mapE" [fn "n" Int (unlocated (List_literal [builtin "text" [string "x"]])); id "e"] in
+  ok "hold empty" (program declarations (builtin "hold" [unlocated (List_literal []); ui_event])) (Behaviour (List UI));
+  ok "fold empty" (program declarations (builtin "fold" [unlocated (List_literal []); fn "xs" (List UI) (fn "n" Int (id "xs")); id "e"])) (Behaviour (List UI));
+  ok "contextual argument" (program [] (unlocated (Apply (fn "xs" (List UI) (builtin "column" [id "xs"]), unlocated (List_literal []))))) UI;
+  expect_errors "first branch has no context" (program [] (unlocated (If (bool false, unlocated (List_literal []), unlocated (List_literal [builtin "text" [string "a"]]))))) ["empty list"];
+  expect_errors "multiple operands" (program [] (unlocated (Binary (Add, bool false, bool true)))) ["Left operand"; "Right operand"];
+  expect_errors "list independent items" (program [] (builtin "column" [unlocated (List_literal [int 1; bool true])])) ["List item 1"; "List item 2"];
+  expect_errors "list recovery" (program [] (unlocated (List_literal [id "missing"; int 1; bool true]))) ["unbound variable: missing"; "List item 3 expects Int"];
+  expect_errors "list reactive recovery" (program [ev] (unlocated (List_literal [id "missing"; id "e"; int 1; bool true]))) ["unbound variable: missing"; "plain type"; "List item 4 expects Int"];
+  expect_errors "unknown parent kind" (program [] (builtin "map" [id "missing"; int 1])) ["unbound variable: missing"; "expects a Behaviour"];
+  expect_errors "unknown binding" (program [let_ "bad" (id "missing")] (unlocated (Binary (Add, id "bad", bool true)))) ["unbound variable: missing"; "Right operand"];
+  expect_errors "forward event" (program [let_ "x" (id "e"); ev] (id "x")) ["event used before declaration"];
+  expect_errors "rebound event" (program [ev; let_ "e" (bool true)] (id "e")) ["event name rebound"];
+  expect_errors "duplicate event" (program [ev; ev] (int 1)) ["duplicate event"];
+  expect_errors "duplicate invalid payload" (program [ev; event "e" UI] (id "e")) ["duplicate event"; "must have an Int"];
+  expect_errors "event payload" (program [event "wrong" (List Int)] (id "wrong")) ["must have an Int"];
+  expect_errors "button alias" (program (declarations @ [let_ "alias" (id "click")]) (builtin "button" [string "go"; id "alias"])) ["declared Unit event"];
+  expect_errors "reactive lambda" (program declarations (fn "n" Int (builtin "hold" [id "n"; id "e"]))) ["cannot appear inside a function body"];
+  expect_errors "show argument" (program [] (builtin "show" [bool true])) ["Argument 1 of show"];
+  expect_errors "text argument" (program [] (builtin "text" [int 1])) ["Argument 1 of text"];
+  expect_errors "row argument" (program [] (builtin "row" [int 1])) ["Argument 1 of row"];
+  expect_errors "dyn argument" (program [] (builtin "dyn" [int 1])) ["Argument 1 of dyn"];
+  expect_errors "map callback" (program declarations (builtin "map" [int 1; id "held"])) ["expects a plain function"];
+  expect_errors "map2 second parent" (program declarations (builtin "map2" [plus; id "held"; id "e"])) ["Argument 3 of map2"];
+  expect_errors "mapE event" (program declarations (builtin "mapE" [inc; id "held"])) ["Argument 2 of mapE"];
+  expect_errors "hold seed" (program declarations (builtin "hold" [bool true; id "e"])) ["Argument 1 of hold"];
+  expect_errors "reactive list item" (program declarations (unlocated (List_literal [id "e"; int 1]))) ["plain type"];
+  expect_errors "invalid annotation recovery" (program [Let (unlocated "x", Option.map unlocated (Some (List (Event Int))), int 1)] (unlocated (Binary (Add, id "x", int 2)))) ["Invalid annotation"];
+  expect_errors "filter result" (program declarations (builtin "filterE" [inc; id "e"])) ["callback result"];
+  expect_errors "merge unknown callback incompatible events" (program (declarations @ [event "flag" Bool]) (builtin "mergeWith" [id "missing"; id "e"; id "flag"])) ["unbound variable: missing"; "Argument 3 of mergeWith payload expects Int"];
+  expect_errors "merge unknown callback compatible events" (program declarations (builtin "mergeWith" [id "missing"; id "e"; id "e"])) ["unbound variable: missing"];
+  expect_errors "merge unknown callback invalid event" (program declarations (builtin "mergeWith" [id "missing"; int 1; id "e"])) ["unbound variable: missing"; "expects an Event"];
+  expect_errors "merge callback" (program declarations (builtin "mergeWith" [fn "a" Int (fn "b" Bool (id "a")); id "e"; id "e"])) ["second parameter"];
+  expect_errors "fold seed" (program declarations (builtin "fold" [bool true; plus; id "e"])) ["Argument 1 of fold"];
+  expect_errors "snapshot callback" (program declarations (builtin "snapshot" [fn "a" Bool (fn "b" Int (id "b")); id "e"; id "held"])) ["callback event parameter"];
+  expect_errors "annotation" (program [Let (unlocated "x", Option.map unlocated (Some Bool), int 1)] (id "x")) ["Binding x expects Bool"];
+  expect_errors "equality" (program [] (unlocated (Binary (Equal, unlocated (Literal Unit_literal), int 1)))) ["Equality supports"];
+  expect_errors "equality unknown left" (program [] (unlocated (Binary (Equal, id "missing", unlocated (Literal Unit_literal))))) ["unbound variable: missing"; "right operand has type Unit"];
+  expect_errors "equality invalid operands" (program [] (unlocated (Binary (Equal, unlocated (Literal Unit_literal), unlocated (Literal Unit_literal))))) ["left operand has type Unit"; "right operand has type Unit"];
+  expect_errors "equality mismatch" (program [] (unlocated (Binary (Equal, int 1, bool true)))) ["Right operand of == expects Int"];
+  (match Check.check (program [] (id "missing")) with
+   | Error message when contains message "unbound variable: missing" -> ()
+   | _ -> failwith "legacy checker wrapper")

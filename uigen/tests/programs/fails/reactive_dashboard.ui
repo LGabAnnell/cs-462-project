@@ -1,0 +1,9 @@
+event reading : Int
+event refresh : Unit
+let current = hold 0 reading
+let badSeed = hold false reading
+let step = fn (total : Int) -> fn (value : Int) -> total < value
+let total = fold 0 step reading
+let sample = fn (flag : Bool) -> fn (value : Int) -> value
+let sampled = snapshot sample refresh current
+render column [button "Refresh" refresh; dyn current]
