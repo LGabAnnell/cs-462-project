@@ -274,10 +274,12 @@ let print_diagnostic text (diagnostic : Check.diagnostic) =
   (match diagnostic.span with
    | Some span ->
        Printf.eprintf "%s: type error: %s\n" (string_of_position span.start_pos) diagnostic.message;
+       if diagnostic.label <> "" then Printf.eprintf "  %s\n" diagnostic.label;
        print_span text span
    | None -> Printf.eprintf "type error: %s\n" diagnostic.message);
   Option.iter (fun hint -> Printf.eprintf "  help: %s\n" hint) diagnostic.hint;
-  Option.iter (fun (span, message) ->
+  List.iter (fun (reference : Check.related) ->
+    let span = reference.span and message = reference.label in
     Printf.eprintf "%s: note: %s\n" (string_of_position span.Ast.start_pos) message;
     print_span text span) diagnostic.related
 

@@ -210,6 +210,9 @@ PROGRAM
 grep -Fq "$tmpdir/type-errors.ui:1:16: type error: Binding a expects Bool" "$tmpdir/err" || fail 'first type error location'
 grep -Fq "$tmpdir/type-errors.ui:3:14: type error: Argument 1 of text expects String" "$tmpdir/err" || fail 'fallback type error location'
 grep -Fq "$tmpdir/type-errors.ui:4:8: type error: unbound variable: missing" "$tmpdir/err" || fail 'render error location'
+grep -Fq "$tmpdir/type-errors.ui:1:9: note: Annotation here" "$tmpdir/err" || fail 'annotation location'
+grep -Fxq '                 ^' "$tmpdir/err" || fail 'value highlight'
+grep -Fxq '          ^^^^' "$tmpdir/err" || fail 'annotation highlight'
 grep -Fq 'help: Use show' "$tmpdir/err" || fail 'type error hint'
 [ "$(grep ': type error:' "$tmpdir/err" | sed -E 's/.*\.ui:([0-9]+):.*/\1/' | tr '\n' ' ')" = '1 3 4 ' ] || fail 'diagnostic ordering'
 

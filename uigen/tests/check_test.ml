@@ -99,3 +99,59 @@ let () =
   (match Check.check (program [] (id "missing")) with
    | Error message when contains message "unbound variable: missing" -> ()
    | _ -> failwith "legacy checker wrapper")
+
+
+let () =
+  let source = "let x : Bool = 1
+render x" in
+  let parsed = Parser.program Lexer.token (Lexing.from_string source) in
+  match errors parsed with
+  | [diagnostic] ->
+      let slice span =
+        String.sub source span.start_pos.Lexing.pos_cnum
+          (span.end_pos.Lexing.pos_cnum - span.start_pos.Lexing.pos_cnum) in
+      assert (diagnostic.kind = Check.Type_mismatch);
+      assert (diagnostic.expected = Some Bool && diagnostic.actual = Some Int);
+      assert (Option.map slice diagnostic.span = Some "1");
+      (match diagnostic.related with
+       | [reference] -> assert (slice reference.span = "Bool")
+       | _ -> failwith "annotation reference")
+  | _ -> failwith "annotation diagnostic"
+
+let () =
+  let parse source = try Parser.program Lexer.token (Lexing.from_string source) with Parsing.Parse_error -> failwith ("parse: " ^ source) in
+  let slice source span =
+    String.sub source span.start_pos.Lexing.pos_cnum
+      (span.end_pos.Lexing.pos_cnum - span.start_pos.Lexing.pos_cnum) in
+  let check source expected_value expected_annotation =
+    match errors (parse source) with
+    | [d] ->
+        assert (d.kind = Check.Type_mismatch && d.expected = Some Bool && d.actual = Some Int);
+        assert (Option.map (slice source) d.span = Some expected_value);
+        (match d.related with
+         | [r] -> assert (slice source r.span = expected_annotation)
+         | _ -> failwith "missing annotation location")
+    | _ -> failwith "expected one mismatch"
+  in
+  check "render let x : Bool = 1 in x" "1" "Bool";
+  check "let x : Bool = if true then 1 else false\nrender x" "1" "Bool";
+  check "let x : Bool = if true then false else 1\nrender x" "1" "Bool";
+  check "let x : List Bool = [false; 1]\nrender x" "1" "List Bool";
+  let unrelated = errors (parse "let x : Bool = missing\nrender x") in
+  (match unrelated with
+   | [d] -> assert (d.kind = Check.Unbound_variable && d.related = [])
+   | _ -> failwith "unexpected diagnostics for missing name");
+  let source = "let x : List Bool = [1; 2]\nrender x" in
+  let multiple = errors (parse source) in
+  (match multiple with
+   | [a; b] ->
+       assert (a.expected = Some Bool && a.actual = Some Int);
+       assert (b.expected = Some Bool && b.actual = Some Int);
+       assert (Option.map (slice source) a.span = Some "1");
+       assert (Option.map (slice source) b.span = Some "2")
+   | _ -> failwith "expected two independent errors");
+  (match errors (program [Let (unlocated "x", Some (unlocated Bool), int 1)] (id "x")) with
+   | [d] ->
+       assert (d.kind = Check.Type_mismatch && d.expected = Some Bool && d.actual = Some Int);
+       assert (d.span = None && d.related = [])
+   | _ -> failwith "unlocated annotation diagnostic")

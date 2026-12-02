@@ -1,13 +1,24 @@
 open Ast
 
+type diagnostic_kind =
+  | Type_mismatch | Unbound_variable | Event_before_declaration
+  | Duplicate_event | Event_rebound | Invalid_type | Invalid_application
+  | Invalid_equality | Empty_list | Invalid_builtin | Reactive_in_function
+
+type related = { span : span; label : string }
+
 type diagnostic = {
+  kind : diagnostic_kind;
+  label : string;
+  expected : typ option;
+  actual : typ option;
   span : span option;
   message : string;
   hint : string option;
-  related : (span * string) option;
+  related : related list;
 }
 
-type expectation = Unconstrained | Expected of typ | Unavailable
+type expectation = Unconstrained | Expected of typ * related list | Unavailable
 
 let rec string_of_type = function
   | Int -> "Int" | Bool -> "Bool" | String -> "String" | UI -> "UI" | Unit -> "Unit"
@@ -33,40 +44,45 @@ let reactive = function
 let check_all ?(require_ui = true) (program : Ast.program) =
   let diagnostics = ref [] in
   let count = ref 0 in
-  let report ?hint ?related span message =
+  let report ?hint ?(related = []) ~kind ?expected ?actual ~label span message =
     incr count;
-    diagnostics := { span; message; hint; related } :: !diagnostics
+    diagnostics := { kind; label; expected; actual; span; message; hint; related } :: !diagnostics
   in
   let first_events = Hashtbl.create 16 in
   List.iter (function
     | Event_declaration (name, _) ->
         if not (Hashtbl.mem first_events name.value) then Hashtbl.add first_events name.value name.span
     | Let _ -> ()) program.declarations;
+  let event_reference name =
+    match Hashtbl.find_opt first_events name with
+    | Some (Some span) -> [{ span; label = "Event declared here" }]
+    | _ -> []
+  in
   let binder name =
     if Hashtbl.mem first_events name.value then (
-      report name.span ("event name rebound: " ^ name.value ^ ". Event names cannot be used for other bindings");
+      report ~label:"Event name rebound" ~kind:Event_rebound ~related:(event_reference name.value) name.span ("event name rebound: " ^ name.value ^ ". Event names cannot be used for other bindings");
       false
     ) else true
   in
   let annotation_valid annotation =
     match annotation with
     | Some t when not (valid_type t.value) ->
-        report t.span ("Invalid annotation " ^ string_of_type t.value ^ ". Reactive types must contain plain types and cannot be nested inside other types");
+        report ~kind:Invalid_type ~label:"Invalid annotation" ~actual:t.value t.span ("Invalid annotation " ^ string_of_type t.value ^ ". Reactive types must contain plain types and cannot be nested inside other types");
         false
     | _ -> true
   in
   let rec infer env events in_lambda expected context (expression : expression) =
     let before = !count in
     let infer_free e = infer env events in_lambda Unconstrained "Expression" e in
-    let infer_as e t label = infer env events in_lambda (Expected t) label e in
+    let infer_as ?(related = []) e t label = infer env events in_lambda (Expected (t, related)) label e in
     let infer_unknown e = infer env events in_lambda Unavailable "Expression" e in
-    let mismatch span label expected actual =
+    let mismatch ?(related = []) span label expected actual =
       if expected <> actual then
         let hint =
           if label = "Argument 1 of text" && actual = Int then
             Some "Use show to convert an Int to a String."
           else None in
-        report ?hint span (Printf.sprintf "%s expects %s, but this expression has type %s" label (string_of_type expected) (string_of_type actual))
+        report ?hint ~related ~kind:Type_mismatch ~expected ~actual ~label span (Printf.sprintf "%s expects %s, but this expression has type %s" label (string_of_type expected) (string_of_type actual))
     in
     let check_pair span label expected actual =
       match expected, actual with
@@ -76,31 +92,31 @@ let check_all ?(require_ui = true) (program : Ast.program) =
     let function_type label (e : expression) t =
       match t with
       | Some (Arrow (a, b)) when plain a && plain b -> Some (a, b)
-      | Some t -> report e.span (Printf.sprintf "%s expects a plain function, but this expression has type %s" label (string_of_type t)); None
+      | Some t -> report ~kind:Invalid_application ~label:"Expected a plain function" ~actual:t e.span (Printf.sprintf "%s expects a plain function, but this expression has type %s" label (string_of_type t)); None
       | None -> None
     in
     let second_parameter name (e : expression) t =
       match t with
       | Arrow (a, b) when plain a && plain b -> Some (a, b)
       | t ->
-          report e.span (Printf.sprintf "%s callback must take a second parameter, but returns %s after its first parameter" name (string_of_type t));
+          report ~kind:Invalid_application ~label:"Expected another function parameter" ~actual:t e.span (Printf.sprintf "%s callback must take a second parameter, but returns %s after its first parameter" name (string_of_type t));
           None
     in
     let event_type label (e : expression) t =
       match t with
       | Some (Event a) when plain a -> Some a
-      | Some t -> report e.span (Printf.sprintf "%s expects an Event, but this expression has type %s" label (string_of_type t)); None
+      | Some t -> report ~kind:Invalid_type ~label:"Expected an Event" ~actual:t e.span (Printf.sprintf "%s expects an Event, but this expression has type %s" label (string_of_type t)); None
       | None -> None
     in
     let behaviour_type label (e : expression) t =
       match t with
       | Some (Behaviour a) when plain a -> Some a
-      | Some t -> report e.span (Printf.sprintf "%s expects a Behaviour, but this expression has type %s" label (string_of_type t)); None
+      | Some t -> report ~kind:Invalid_type ~label:"Expected a Behaviour" ~actual:t e.span (Printf.sprintf "%s expects a Behaviour, but this expression has type %s" label (string_of_type t)); None
       | None -> None
     in
-    let argument e expected label =
+    let argument ?(related = []) e expected label =
       match expected with
-      | Some t -> infer_as e t label
+      | Some t -> infer_as ~related e t label
       | None -> infer_unknown e
     in
     let parent_argument e payload kind label =
@@ -123,29 +139,29 @@ let check_all ?(require_ui = true) (program : Ast.program) =
           (match List.assoc_opt name env with
            | Some t -> t
            | None when Hashtbl.mem first_events name && not (List.mem name events) ->
-               report expression.span ("event used before declaration: " ^ name ^ ". Declare this event before using it"); None
-           | None -> report expression.span ("unbound variable: " ^ name ^ ". Declare it before use"); None)
+               report ~label:"Used before declaration" ~kind:Event_before_declaration ~related:(event_reference name) expression.span ("event used before declaration: " ^ name ^ ". Declare this event before using it"); None
+           | None -> report ~label:"Unknown name" ~kind:Unbound_variable expression.span ("unbound variable: " ^ name ^ ". Declare it before use"); None)
       | Lambda (name, annotation, body) ->
           let binding_ok = binder name in
           let type_ok = plain annotation.value in
-          if not type_ok then report annotation.span ("Function parameter " ^ name.value ^ " must have a plain type, but has " ^ string_of_type annotation.value);
+          if not type_ok then report ~kind:Invalid_type ~label:"Invalid parameter type" ~actual:annotation.value annotation.span ("Function parameter " ^ name.value ^ " must have a plain type, but has " ^ string_of_type annotation.value);
           let env = (name.value, if binding_ok && type_ok then Some annotation.value else None) :: env in
           let body_t = infer env events true Unconstrained "Function body" body in
           (match body_t with
-           | Some t when not (plain t) -> report body.span ("Function result must have a plain type, but has " ^ string_of_type t); None
+           | Some t when not (plain t) -> report ~kind:Invalid_type ~label:"Invalid function result" ~actual:t body.span ("Function result must have a plain type, but has " ^ string_of_type t); None
            | Some t when type_ok -> Some (Arrow (annotation.value, t))
            | _ -> None)
       | Apply (f, x) ->
           let ft = infer_free f in
           (match ft with
            | Some (Arrow (a, b)) -> ignore (infer_as x a "Function argument"); Some b
-           | Some t -> report f.span ("Cannot apply an expression of type " ^ string_of_type t ^ ". A function is required"); ignore (infer_unknown x); None
+           | Some t -> report ~label:"Expected a function" ~kind:Invalid_application ~actual:t f.span ("Cannot apply an expression of type " ^ string_of_type t ^ ". A function is required"); ignore (infer_unknown x); None
            | None -> ignore (infer_unknown x); None)
       | Let_in (name, annotation, value, body) ->
           let binding_ok = binder name in
           let annotation_ok = annotation_valid annotation in
           let expectation = match annotation with
-            | Some t when annotation_ok -> Expected t.value
+            | Some t when annotation_ok -> Expected (t.value, (match t.span with Some span -> [{ span; label = "Annotation here" }] | None -> []))
             | Some _ -> Unavailable
             | None -> Unconstrained in
           let value_t = infer env events in_lambda expectation ("Binding " ^ name.value) value in
@@ -156,9 +172,10 @@ let check_all ?(require_ui = true) (program : Ast.program) =
           let yes_t = infer env events in_lambda expected "Then branch" yes in
           let no_expected = match yes_t, expected with
             | Some t, _ -> Some t
-            | None, Expected t -> Some t
+            | None, Expected (t, _) -> Some t
             | None, _ -> None in
-          ignore (argument no no_expected "Else branch"); yes_t
+          let related = match expected with Expected (_, related) -> related | _ -> [] in
+          ignore (argument ~related no no_expected "Else branch"); yes_t
       | Binary (op, left, right) ->
           (match op with
            | Add | Subtract | Multiply | Less_than | Concat ->
@@ -175,14 +192,14 @@ let check_all ?(require_ui = true) (program : Ast.program) =
                let left_t = infer_free left in
                let left_comparable = comparable left_t in
                (match left_t, left_comparable with Some t, None ->
-                  report left.span ("Equality supports Int, Bool, or String, but the left operand has type " ^ string_of_type t)
+                  report ~label:"Unsupported equality operand" ~kind:Invalid_equality ~actual:t left.span ("Equality supports Int, Bool, or String, but the left operand has type " ^ string_of_type t)
                 | _ -> ());
                let right_t = match left_comparable with
                  | Some _ -> infer_free right
                  | None -> infer_unknown right in
                let right_comparable = comparable right_t in
                (match right_t, right_comparable with Some t, None ->
-                  report right.span ("Equality supports Int, Bool, or String, but the right operand has type " ^ string_of_type t)
+                  report ~label:"Unsupported equality operand" ~kind:Invalid_equality ~actual:t right.span ("Equality supports Int, Bool, or String, but the right operand has type " ^ string_of_type t)
                 | _ -> ());
                (match left_comparable, right_comparable with
                 | Some l, Some r ->
@@ -190,26 +207,27 @@ let check_all ?(require_ui = true) (program : Ast.program) =
                 | _ -> ()); Some Bool)
       | List_literal [] ->
           (match expected with
-           | Expected (List UI) -> Some (List UI)
+           | Expected (List UI, _) -> Some (List UI)
            | Unavailable -> None
-           | _ -> report expression.span "An empty list requires a List UI context"; None)
+           | _ -> report ~label:"Element type cannot be inferred" ~kind:Empty_list expression.span "An empty list requires a List UI context"; None)
       | List_literal (first :: rest) ->
           let element_expected = match expected with
-            | Expected (List t) -> Expected t
+            | Expected (List t, related) -> Expected (t, related)
             | Unavailable -> Unavailable
             | _ -> Unconstrained in
           let first_t = infer env events in_lambda element_expected "List item 1" first in
           (match first_t with
-           | Some t when not (plain t) -> report first.span ("List elements must have a plain type, but this item has type " ^ string_of_type t)
+           | Some t when not (plain t) -> report ~kind:Invalid_type ~label:"Invalid list element" ~actual:t first.span ("List elements must have a plain type, but this item has type " ^ string_of_type t)
            | _ -> ());
           let remaining_expected = match first_t, element_expected with
             | Some t, _ when plain t -> Some t
-            | _, Expected t -> Some t
+            | _, Expected (t, _) -> Some t
             | _ -> None in
           ignore (List.fold_left (fun (expected, i) e ->
-            let actual = argument e expected (Printf.sprintf "List item %d" i) in
+            let related = match element_expected with Expected (_, related) -> related | _ -> [] in
+            let actual = argument ~related e expected (Printf.sprintf "List item %d" i) in
             (match actual with
-             | Some t when not (plain t) -> report e.span ("List elements must have a plain type, but this item has type " ^ string_of_type t)
+             | Some t when not (plain t) -> report ~kind:Invalid_type ~label:"Invalid list element" ~actual:t e.span ("List elements must have a plain type, but this item has type " ^ string_of_type t)
              | _ -> ());
             let expected = match expected, actual with
               | None, Some t when plain t -> Some t
@@ -217,7 +235,7 @@ let check_all ?(require_ui = true) (program : Ast.program) =
             expected, i + 1) (remaining_expected, 2) rest);
           Option.map (fun t -> List t) first_t
       | Builtin (name, args) ->
-          if in_lambda && reactive name then report expression.span (name ^ " cannot appear inside a function body. Create reactive values outside functions");
+          if in_lambda && reactive name then report ~label:"Reactive expression in function" ~kind:Reactive_in_function expression.span (name ^ " cannot appear inside a function body. Create reactive values outside functions");
           (match name, args with
            | "show", [x] -> ignore (infer_as x Int (arg name 1)); Some String
            | "text", [x] -> ignore (infer_as x String (arg name 1)); Some UI
@@ -228,7 +246,7 @@ let check_all ?(require_ui = true) (program : Ast.program) =
                (match event.value with
                 | Identifier n when List.mem n events -> ignore (infer_as event (Event Unit) (arg name 2))
                 | Identifier n when Hashtbl.mem first_events n -> ignore (infer_free event)
-                | _ -> report event.span "Argument 2 of button must be the name of a declared Unit event";
+                | _ -> report ~kind:Invalid_builtin ~label:"Expected a declared Unit event" event.span "Argument 2 of button must be the name of a declared Unit event";
                     (match event.value with Identifier _ -> () | _ -> ignore (infer_unknown event)));
                Some UI
            | ("map" | "mapE" | "filterE"), [f; parent] ->
@@ -297,25 +315,25 @@ let check_all ?(require_ui = true) (program : Ast.program) =
                check_pair f.span "snapshot callback behaviour parameter" current (Option.map fst second);
                Option.map (fun (_, t) -> Event t) second
            | _ ->
-               report expression.span ("Invalid application of built-in " ^ name ^ ". Check its name and number of arguments");
+               report ~label:"Invalid built-in application" ~kind:Invalid_builtin expression.span ("Invalid application of built-in " ^ name ^ ". Check its name and number of arguments");
                List.iter (fun e -> ignore (infer_unknown e)) args; None)
     in
     (match expected, result with
-     | Expected t, Some actual when !count = before && t <> actual -> mismatch expression.span context t actual
+     | Expected (t, related), Some actual when !count = before && t <> actual -> mismatch ~related expression.span context t actual
      | _ -> ());
     if !count = before then result else None
   in
   let rec declarations env events = function
-    | [] -> infer env events false (if require_ui then Expected UI else Unconstrained) "Render expression" program.render
+    | [] -> infer env events false (if require_ui then Expected (UI, []) else Unconstrained) "Render expression" program.render
     | Event_declaration (name, payload) :: rest ->
         let first_span = Hashtbl.find first_events name.value in
         let valid = List.mem payload.value [Int; Bool; String; Unit] in
         let duplicate = List.mem name.value events in
         if duplicate then (
-          let related = Option.map (fun span -> span, "First declaration is here") first_span in
-          report ?related name.span ("duplicate event: " ^ name.value)
+          let related = match first_span with Some span -> [{ span; label = "First declaration is here" }] | None -> [] in
+          report ~label:"Duplicate event" ~kind:Duplicate_event ~related name.span ("duplicate event: " ^ name.value)
         );
-        if not valid then report payload.span ("Event " ^ name.value ^ " must have an Int, Bool, String, or Unit payload, but has " ^ string_of_type payload.value);
+        if not valid then report ~kind:Invalid_type ~label:"Invalid event payload" ~actual:payload.value payload.span ("Event " ^ name.value ^ " must have an Int, Bool, String, or Unit payload, but has " ^ string_of_type payload.value);
         if duplicate then
           declarations env events rest
         else
@@ -324,7 +342,7 @@ let check_all ?(require_ui = true) (program : Ast.program) =
         let binding_ok = binder name in
         let annotation_ok = annotation_valid annotation in
         let expected = match annotation with
-          | Some t when annotation_ok -> Expected t.value
+          | Some t when annotation_ok -> Expected (t.value, (match t.span with Some span -> [{ span; label = "Annotation here" }] | None -> []))
           | Some _ -> Unavailable
           | None -> Unconstrained in
         let value_t = infer env events false expected ("Binding " ^ name.value) value in
@@ -336,7 +354,7 @@ let check_all ?(require_ui = true) (program : Ast.program) =
   let errors = List.stable_sort (fun a b -> compare (order a) (order b)) (List.rev !diagnostics) in
   match errors, typ with
   | [], Some typ -> Ok typ
-  | [], None -> Error [{ span = program.render.span; message = "Could not determine the render type"; hint = None; related = None }]
+  | [], None -> Error [{ kind = Invalid_type; label = "Type could not be determined"; expected = None; actual = None; span = program.render.span; message = "Could not determine the render type"; hint = None; related = [] }]
   | errors, _ -> Error errors
 
 let check ?(require_ui = true) program =
