@@ -16,19 +16,24 @@ type literal = Integer of int | Boolean of bool | String_literal of string | Uni
 
 type binop = Add | Subtract | Multiply | Equal | Less_than | Concat
 
-type expression =
+type span = { start_pos : Lexing.position; end_pos : Lexing.position }
+type 'a located = { value : 'a; span : span option }
+let unlocated value = { value; span = None }
+
+type expression = expression_node located
+and expression_node =
   | Literal of literal
   | Identifier of string
-  | Lambda of string * typ * expression
+  | Lambda of string located * typ located * expression
   | Builtin of string * expression list
   | Apply of expression * expression
-  | Let_in of string * typ option * expression * expression
+  | Let_in of string located * typ located option * expression * expression
   | If of expression * expression * expression
   | Binary of binop * expression * expression
   | List_literal of expression list
 
 type declaration =
-  | Let of string * typ option * expression
-  | Event_declaration of string * typ
+  | Let of string located * typ located option * expression
+  | Event_declaration of string located * typ located
 
 type program = { declarations : declaration list; render : expression }

@@ -1,0 +1,7 @@
+let price : Int = 12
+let quantity : Int = 3
+let subtotal = fn (amount : Int) -> amount * price
+let total = subtotal "three"
+let label = if quantity then "Items" else "Empty"
+let discount = if price < quantity then 5 else "none"
+render column [text "Checkout"; text (show (price * quantity)); true]

@@ -6,5 +6,7 @@
  (name uigen)
  (synopsis "A DSL for UI generation")
  (depends
-  ocaml
+  (ocaml (>= 4.14))
+  (uucp (>= 1.1.0))
+  (uuseg (>= 1.1.0))
   dune))

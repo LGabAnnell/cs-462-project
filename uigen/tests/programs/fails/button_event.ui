@@ -1,0 +1,2 @@
+event submit : Int
+render button "Submit" submit

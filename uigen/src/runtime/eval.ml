@@ -48,7 +48,7 @@ let builtin_of_name = function
 
 let rec eval_with_builtins apply_builtin environment expression =
   let eval = eval_with_builtins apply_builtin in
-  match expression with
+  match expression.value with
   | Literal (Integer n) -> Ok (VInt n)
   | Literal (Boolean b) -> Ok (VBool b)
   | Literal (String_literal s) -> Ok (VString s)
@@ -62,7 +62,7 @@ let rec eval_with_builtins apply_builtin environment expression =
             | Error _ as error -> error
             | Ok value -> arguments (value :: values) rest
       in arguments [] expressions
-  | Lambda (parameter, _, body) -> Ok (VClosure (parameter, body, environment))
+  | Lambda (parameter, _, body) -> Ok (VClosure (parameter.value, body, environment))
   | Apply (fn, argument) ->
       (match eval environment fn with
        | Error _ as error -> error
@@ -83,7 +83,7 @@ let rec eval_with_builtins apply_builtin environment expression =
   | Let_in (name, _, bound_expression, body) ->
       (match eval environment bound_expression with
        | Error _ as error -> error
-       | Ok value -> eval ((name, value) :: environment) body)
+       | Ok value -> eval ((name.value, value) :: environment) body)
   | Binary (op, left, right) ->
       (match eval environment left with
        | Error _ as error -> error
