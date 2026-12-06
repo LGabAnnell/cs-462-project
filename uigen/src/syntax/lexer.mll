@@ -10,10 +10,14 @@ let keyword = function
   | "UI" -> UI_TYPE | "Unit" -> UNIT_TYPE | "List" -> LIST_TYPE
   | "Behaviour" -> BEHAVIOUR_TYPE | "Event" -> EVENT_TYPE
   | "true" -> TRUE | "false" -> FALSE
-  | ("show" | "text" | "column" | "row" | "dyn") as name -> BUILTIN1 name
-  | ("button" | "map" | "mapE" | "filterE" | "hold") as name -> BUILTIN2 name
-  | ("map2" | "mergeWith" | "fold" | "snapshot") as name -> BUILTIN3 name
-  | name -> IDENTIFIER name
+  | name ->
+      match Builtin.of_name name with
+      | None -> IDENTIFIER name
+      | Some builtin ->
+          match Builtin.arity builtin with
+          | Builtin.One -> BUILTIN1 builtin
+          | Builtin.Two -> BUILTIN2 builtin
+          | Builtin.Three -> BUILTIN3 builtin
 }
 
 let digit = ['0'-'9']

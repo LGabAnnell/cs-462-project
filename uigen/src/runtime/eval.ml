@@ -1,7 +1,5 @@
 open Ast
 
-type builtin = Show | Text | Button | Column | Row | Dyn | Map | Map2 | MapE | FilterE | MergeWith | Fold | Hold | Snapshot
-
 type parent_kind = Event_parent | Behaviour_parent
 
 type value =
@@ -18,7 +16,7 @@ type error =
   | Invalid_operands of Ast.binop * value * value
   | Non_boolean_condition of value
   | Non_function_application of value
-  | Invalid_builtin_arguments of builtin * value list
+  | Invalid_builtin_arguments of Builtin.t * value list
   | Invalid_callback of value
   | Invalid_parent of parent_kind * value
 
@@ -39,13 +37,6 @@ let eval_binary op left right =
   | Equal, VString x, VString y -> Ok (VBool (x = y))
   | _ -> Error (Invalid_operands (op, left, right))
 
-let builtin_of_name = function
-  | "show" -> Show | "text" -> Text | "button" -> Button | "column" -> Column
-  | "row" -> Row | "dyn" -> Dyn | "map" -> Map | "map2" -> Map2
-  | "mapE" -> MapE | "filterE" -> FilterE | "mergeWith" -> MergeWith
-  | "fold" -> Fold | "hold" -> Hold | "snapshot" -> Snapshot
-  | name -> invalid_arg ("unknown builtin: " ^ name)
-
 let rec eval_with_builtins apply_builtin environment expression =
   let eval = eval_with_builtins apply_builtin in
   match expression.value with
@@ -54,9 +45,9 @@ let rec eval_with_builtins apply_builtin environment expression =
   | Literal (String_literal s) -> Ok (VString s)
   | Literal Unit_literal -> Ok VUnit
   | Identifier name -> lookup environment name
-  | Builtin (name, expressions) ->
+  | Builtin (builtin, expressions) ->
       let rec arguments values = function
-        | [] -> apply_builtin (builtin_of_name name) (List.rev values)
+        | [] -> apply_builtin builtin (List.rev values)
         | expression :: rest ->
             match eval environment expression with
             | Error _ as error -> error

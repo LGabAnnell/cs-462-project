@@ -48,15 +48,15 @@ let pure_builtin builtin args =
     in loop values
   in
   match builtin,args with
-  | Eval.Show, [Eval.VInt n] -> Ok (Eval.VString (string_of_int n))
-  | Eval.Text, [Eval.VString s] -> Ok (Eval.VUI (Eval.UIText s))
-  | Eval.Button, [Eval.VString s; Eval.VNode id] -> Ok (Eval.VUI (Eval.UIButton (s,id)))
-  | Eval.Dyn, [Eval.VNode id] -> Ok (Eval.VUI (Eval.UIDyn id))
-  | (Eval.Row | Eval.Column), [Eval.VList values] ->
+  | Builtin.Show, [Eval.VInt n] -> Ok (Eval.VString (string_of_int n))
+  | Builtin.Text, [Eval.VString s] -> Ok (Eval.VUI (Eval.UIText s))
+  | Builtin.Button, [Eval.VString s; Eval.VNode id] -> Ok (Eval.VUI (Eval.UIButton (s,id)))
+  | Builtin.Dyn, [Eval.VNode id] -> Ok (Eval.VUI (Eval.UIDyn id))
+  | (Builtin.Row | Builtin.Column), [Eval.VList values] ->
       (match ui_list values with
-       | Some values -> Ok (Eval.VUI (if builtin = Eval.Row then Eval.UIRow values else Eval.UIColumn values))
+       | Some values -> Ok (Eval.VUI (if builtin = Builtin.Row then Eval.UIRow values else Eval.UIColumn values))
        | None -> invalid ())
-  | _ -> invalid ()
+  | (Builtin.Show | Builtin.Text | Builtin.Button | Builtin.Column | Builtin.Row | Builtin.Dyn | Builtin.Map | Builtin.Map2 | Builtin.MapE | Builtin.FilterE | Builtin.MergeWith | Builtin.Fold | Builtin.Hold | Builtin.Snapshot), _ -> invalid ()
 
 
 let run program =
@@ -102,36 +102,36 @@ let run program =
     in
     let invalid () = Error (Eval.Invalid_builtin_arguments (builtin, args)) in
     match builtin, args with
-    | Eval.Button, [Eval.VString _; Eval.VNode id] ->
+    | Builtin.Button, [Eval.VString _; Eval.VNode id] ->
         (match Node_map.find_opt id !store with
          | Some { kind = Source (_, Ast.Unit); _ } -> pure_builtin builtin args
          | _ -> invalid ())
-    | Eval.Dyn, [Eval.VNode id] ->
+    | Builtin.Dyn, [Eval.VNode id] ->
         (match Node_map.find_opt id !store with
          | Some node when not (is_event node.kind) -> pure_builtin builtin args
          | _ -> invalid ())
-    | (Eval.Show | Eval.Text | Eval.Button | Eval.Column | Eval.Row | Eval.Dyn), _ ->
+    | (Builtin.Show | Builtin.Text | Builtin.Button | Builtin.Column | Builtin.Row | Builtin.Dyn), _ ->
         pure_builtin builtin args
-    | Eval.Map, [f; b] -> with_callback f (fun () ->
+    | Builtin.Map, [f; b] -> with_callback f (fun () ->
         allocate [behaviour b] (function [b] -> Map (f, b) | _ -> assert false) Uninitialized true)
-    | Eval.Map2, [f; b1; b2] -> with_callback f (fun () ->
+    | Builtin.Map2, [f; b1; b2] -> with_callback f (fun () ->
         allocate [behaviour b1; behaviour b2]
           (function [b1; b2] -> Map2 (f, b1, b2) | _ -> assert false) Uninitialized true)
-    | Eval.MapE, [f; e] -> with_callback f (fun () ->
+    | Builtin.MapE, [f; e] -> with_callback f (fun () ->
         allocate [event e] (function [e] -> MapE (f, e) | _ -> assert false) No_occurrence false)
-    | Eval.FilterE, [f; e] -> with_callback f (fun () ->
+    | Builtin.FilterE, [f; e] -> with_callback f (fun () ->
         allocate [event e] (function [e] -> FilterE (f, e) | _ -> assert false) No_occurrence false)
-    | Eval.MergeWith, [f; e1; e2] -> with_callback f (fun () ->
+    | Builtin.MergeWith, [f; e1; e2] -> with_callback f (fun () ->
         allocate [event e1; event e2]
           (function [e1; e2] -> MergeWith (f, e1, e2) | _ -> assert false) No_occurrence false)
-    | Eval.Fold, [seed; f; e] -> with_callback f (fun () ->
+    | Builtin.Fold, [seed; f; e] -> with_callback f (fun () ->
         allocate [event e] (function [e] -> Fold (f, e) | _ -> assert false) (Value seed) false)
-    | Eval.Hold, [seed; e] ->
+    | Builtin.Hold, [seed; e] ->
         allocate [event e] (function [e] -> Hold e | _ -> assert false) (Value seed) false
-    | Eval.Snapshot, [f; e; b] -> with_callback f (fun () ->
+    | Builtin.Snapshot, [f; e; b] -> with_callback f (fun () ->
         allocate [event e; behaviour b]
           (function [e; b] -> Snapshot (f, e, b) | _ -> assert false) No_occurrence false)
-    | _ -> assert false
+    | (Builtin.Map | Builtin.Map2 | Builtin.MapE | Builtin.FilterE | Builtin.MergeWith | Builtin.Fold | Builtin.Hold | Builtin.Snapshot), _ -> assert false
   in
   let builtins = [] in
   let rec collect environment = function

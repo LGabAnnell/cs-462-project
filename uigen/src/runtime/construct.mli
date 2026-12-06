@@ -39,5 +39,5 @@ val run : Ast.program -> (construction, error) result
 exception Runtime_error of string
 val initialize : construction -> graph
 val tick : graph -> (node_id * Eval.value) list -> graph
-val pure_builtin : Eval.builtin -> Eval.value list -> (Eval.value, Eval.error) result
+val pure_builtin : Builtin.t -> Eval.value list -> (Eval.value, Eval.error) result
 val unchanged : Eval.value -> Eval.value -> bool

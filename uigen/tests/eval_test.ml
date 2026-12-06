@@ -2,6 +2,11 @@ open Uigen
 open Ast
 open Eval
 
+let parse source =
+  match Parse.program ~filename:"" source with
+  | Ok program -> program
+  | Error _ -> failwith ("parse: " ^ source)
+
 let int n = unlocated (Literal (Integer n))
 let bool b = unlocated (Literal (Boolean b))
 let str s = unlocated (Literal (String_literal s))
@@ -85,9 +90,7 @@ let () =
     (Ok (VList [VClosure ("y", id "x", ["x", VInt 3])]));
   check "first list error" [] (unlocated (List_literal [int 1; id "first"; id "second"]))
     (Error (Unbound_variable "first"));
-  let program = Parser.program Lexer.token
-      (Lexing.from_string "render let x = 3 in if x < 5 then x * 2 else 0") in
+  let program = parse "render let x = 3 in if x < 5 then x * 2 else 0" in
   check "parsed program" [] program.render (Ok (VInt 6));
-  let program = Parser.program Lexer.token
-      (Lexing.from_string "render let x = 3 in let f = fn (y : Int) -> x + y in [f 1; f 2]") in
+  let program = parse "render let x = 3 in let f = fn (y : Int) -> x + y in [f 1; f 2]" in
   check "parsed functions and lists" [] program.render (Ok (VList [VInt 4; VInt 5]))
