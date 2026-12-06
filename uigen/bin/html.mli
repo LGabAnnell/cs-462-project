@@ -1,1 +1,1 @@
-val render : pretty:bool -> Uigen.Construct.graph -> Uigen.Eval.ui -> string
+val render : pretty:bool -> Uigen.Graph.t -> Uigen.Eval.ui -> string

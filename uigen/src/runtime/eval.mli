@@ -28,3 +28,5 @@ val eval_with_builtins :
   environment -> Ast.expression -> (value, error) result
 
 val apply_with_builtins : (Builtin.t -> value list -> (value, error) result) -> value -> value list -> (value, error) result
+
+val pure_builtin : Builtin.t -> value list -> (value, error) result

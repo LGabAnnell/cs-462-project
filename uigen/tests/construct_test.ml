@@ -1,6 +1,8 @@
 open Uigen
 open Ast
 open Construct
+open Graph
+open Reactive
 
 let id x = unlocated (Identifier x)
 let int n = unlocated (Literal (Integer n))
@@ -21,7 +23,12 @@ let () =
     let_ "saved" (app Builtin.Hold [int 0; id "sample"])
   ]; render = id "saved" } in
   let initial = match run program with Ok value -> value | Error _ -> failwith "construction" in
-  let graph = initialize initial in
+  check (value initial.graph 3 = Uninitialized) "map remains uninitialized";
+  check (Node_set.mem 3 initial.dirty && Node_set.mem 4 initial.dirty) "initial dirty maps";
+  List.iter (fun (node : Graph.node) ->
+    Node_set.iter (fun child -> check (node.id < child) "parent ID precedes child") node.dependents)
+    (nodes initial.graph);
+  let graph = initialize initial.graph initial.dirty in
   check (value graph 4 = Value (Eval.VInt 0)) "initialization";
   let graph = tick graph [0,Eval.VInt 4; 1,Eval.VUnit] in
   check (value graph 3 = Value (Eval.VInt 8)) "map";
@@ -58,3 +65,14 @@ let () =
     app Builtin.Button [unlocated (Literal (String_literal "Go")); id "e"]])] in
   let result = match run (program render) with Ok result -> result | Error _ -> failwith "UI construction" in
   check (result.value = Eval.VUI (Eval.UIColumn [Eval.UIRow [Eval.UIText "42"]; Eval.UIButton ("Go",0)])) "UI constructors"
+
+let () =
+  let reject graph id kind =
+    match Graph.add_node graph id kind No_occurrence with
+    | _ -> failwith "expected invalid graph insertion"
+    | exception Invalid_argument _ -> () in
+  reject Graph.empty 1 (Hold 0);
+  let graph = Graph.add_node Graph.empty 0 (Source ("e", Unit)) No_occurrence in
+  reject graph 1 (Hold 2);
+  reject graph 0 (Source ("duplicate", Unit));
+  reject Graph.empty (-1) (Source ("negative", Unit))

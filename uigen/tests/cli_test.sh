@@ -63,6 +63,8 @@ printf 'render text (show (-4611686018427387904))\n' | "$exe" >"$tmpdir/out" || 
 grep -Fq '<span>-4611686018427387904</span>' "$tmpdir/out" || fail 'minimum integer'
 printf 'render text (show (4611686018427387903 + 1))\n' | "$exe" >"$tmpdir/out" || fail wrap
 grep -Fq '<span>-4611686018427387904</span>' "$tmpdir/out" || fail 'integer wraparound'
+printf 'let caption = show 42\nrender text caption\n' | "$exe" --mode eval >"$tmpdir/out" || fail 'eval pure builtins'
+[ "$(cat "$tmpdir/out")" = 'text "42"' ] || fail 'eval pure builtins result'
 printf 'render 1 + 2\n' | "$exe" --mode eval >"$tmpdir/out" || fail 'eval mode'
 [ "$(cat "$tmpdir/out")" = 3 ] || fail 'eval result'
 printf 'render 1\n' | "$exe" --mode construct >"$tmpdir/out" || fail 'construct mode'

@@ -20,6 +20,27 @@ type error =
   | Invalid_callback of value
   | Invalid_parent of parent_kind * value
 
+let pure_builtin builtin args =
+  let invalid () = Error (Invalid_builtin_arguments (builtin,args)) in
+  let ui_list values =
+    let rec loop = function
+      | [] -> Some []
+      | VUI ui :: rest -> Option.map (fun xs -> ui::xs) (loop rest)
+      | _ -> None
+    in loop values
+  in
+  match builtin,args with
+  | Builtin.Show, [VInt n] -> Ok (VString (string_of_int n))
+  | Builtin.Text, [VString s] -> Ok (VUI (UIText s))
+  | Builtin.Button, [VString s; VNode id] -> Ok (VUI (UIButton (s,id)))
+  | Builtin.Dyn, [VNode id] -> Ok (VUI (UIDyn id))
+  | (Builtin.Row | Builtin.Column), [VList values] ->
+      (match ui_list values with
+       | Some values -> Ok (VUI (if builtin = Builtin.Row then UIRow values else UIColumn values))
+       | None -> invalid ())
+  | (Builtin.Show | Builtin.Text | Builtin.Button | Builtin.Column | Builtin.Row | Builtin.Dyn | Builtin.Map | Builtin.Map2 | Builtin.MapE | Builtin.FilterE | Builtin.MergeWith | Builtin.Fold | Builtin.Hold | Builtin.Snapshot), _ -> invalid ()
+
+
 let lookup environment name =
   match List.assoc_opt name environment with
   | Some value -> Ok value

@@ -19,14 +19,14 @@ let render ~pretty graph ui =
     match ui with
     | Eval.UIText s -> indent ^ "<span>" ^ escape s ^ "</span>"
     | Eval.UIButton (s,id) ->
-        let name = match Construct.find_node graph id with
-          | Some { kind = Construct.Source (name, _); _ } -> name
-          | _ -> raise (Construct.Runtime_error "button source missing") in
+        let name = match Graph.find_node graph id with
+          | Some { kind = Graph.Source (name, _); _ } -> name
+          | _ -> raise (Reactive.Runtime_error "button source missing") in
         indent ^ "<button data-on=\"" ^ escape name ^ "\">" ^ escape s ^ "</button>"
     | Eval.UIDyn id ->
-        (match Construct.find_node graph id with
-         | Some { contents = Construct.Value (Eval.VUI ui); _ } -> html level ui
-         | _ -> raise (Construct.Runtime_error "invalid dynamic UI"))
+        (match Graph.find_node graph id with
+         | Some { contents = Graph.Value (Eval.VUI ui); _ } -> html level ui
+         | _ -> raise (Reactive.Runtime_error "invalid dynamic UI"))
     | Eval.UIColumn items -> container level "column" items
     | Eval.UIRow items -> container level "row" items
   and container level kind items =

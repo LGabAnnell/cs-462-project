@@ -12,8 +12,9 @@ dune exec uigen -- examples/counter.ui
 ```
 
 For the counter, enter `increment` or `decrement` on a line. A line is one
-tick and may contain multiple event occurrences separated by spaces. Supply
-scalar payloads using `name=literal`, for example `reading=-3`,
+tick and may contain multiple event occurrences separated by spaces. Each
+event name may occur only once per tick. Supply scalar payloads using
+`name=literal`, for example `reading=-3`,
 `name="Ada Lovelace"`, or `ready=true`. A Unit event accepts either `click`
 or `click=()`. Blank lines advance time without producing a frame. Invalid
 lines are reported on standard error without advancing time.

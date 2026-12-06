@@ -40,11 +40,11 @@ let string_of_error = function
 
 let evaluate program =
   let rec declarations environment = function
-    | [] -> Eval.eval_with_builtins Construct.pure_builtin environment program.Ast.render |> Result.map_error string_of_error
+    | [] -> Eval.eval_with_builtins Eval.pure_builtin environment program.Ast.render |> Result.map_error string_of_error
     | Ast.Event_declaration (name, _) :: _ ->
         Error ("event declaration " ^ name.value ^ " is unsupported in eval mode")
     | Ast.Let (name, _, expression) :: rest ->
-        (match Eval.eval_with_builtins Construct.pure_builtin environment expression with
+        (match Eval.eval_with_builtins Eval.pure_builtin environment expression with
          | Error error -> Error (string_of_error error)
          | Ok value -> declarations ((name.value, value) :: environment) rest)
   in
@@ -61,32 +61,32 @@ let rec string_of_type = function
   | Ast.Arrow (a, b) -> "(" ^ string_of_type a ^ " -> " ^ string_of_type b ^ ")"
 
 let kind_and_parents = function
-  | Construct.Source (name, typ) -> "source " ^ name ^ " : " ^ string_of_type typ, []
-  | Construct.Map (_, b) -> Builtin.name Builtin.Map, [b]
-  | Construct.Map2 (_, a, b) -> Builtin.name Builtin.Map2, [a; b]
-  | Construct.MapE (_, e) -> Builtin.name Builtin.MapE, [e]
-  | Construct.FilterE (_, e) -> Builtin.name Builtin.FilterE, [e]
-  | Construct.MergeWith (_, a, b) -> Builtin.name Builtin.MergeWith, [a; b]
-  | Construct.Fold (_, e) -> Builtin.name Builtin.Fold, [e]
-  | Construct.Hold e -> Builtin.name Builtin.Hold, [e]
-  | Construct.Snapshot (_, e, b) -> Builtin.name Builtin.Snapshot, [e; b]
+  | Graph.Source (name, typ) -> "source " ^ name ^ " : " ^ string_of_type typ, []
+  | Graph.Map (_, b) -> Builtin.name Builtin.Map, [b]
+  | Graph.Map2 (_, a, b) -> Builtin.name Builtin.Map2, [a; b]
+  | Graph.MapE (_, e) -> Builtin.name Builtin.MapE, [e]
+  | Graph.FilterE (_, e) -> Builtin.name Builtin.FilterE, [e]
+  | Graph.MergeWith (_, a, b) -> Builtin.name Builtin.MergeWith, [a; b]
+  | Graph.Fold (_, e) -> Builtin.name Builtin.Fold, [e]
+  | Graph.Hold e -> Builtin.name Builtin.Hold, [e]
+  | Graph.Snapshot (_, e, b) -> Builtin.name Builtin.Snapshot, [e; b]
 
 let string_of_ids ids =
   "[" ^ String.concat "; " (List.map string_of_int ids) ^ "]"
 
 let print_construction (result : Construct.construction) =
   print_endline "Constructed graph (reactive nodes have not been evaluated):";
-  List.iter (fun (node : Construct.node) ->
+  List.iter (fun (node : Graph.node) ->
     let kind, parents = kind_and_parents node.kind in
     let contents = match node.contents with
-      | Construct.Uninitialized -> "uninitialized"
-      | Construct.No_occurrence -> "no occurrence"
-      | Construct.Value value -> string_of_value value in
+      | Graph.Uninitialized -> "uninitialized"
+      | Graph.No_occurrence -> "no occurrence"
+      | Graph.Value value -> string_of_value value in
     Printf.printf "node %d: %s | parents: %s | contents: %s | dependents: %s | dirty: %s\n"
       node.id kind (string_of_ids parents) contents
-      (string_of_ids (Construct.Node_set.elements node.dependents))
-      (if Construct.Node_set.mem node.id result.dirty then "yes" else "no"))
-    (Construct.nodes result.graph);
+      (string_of_ids (Graph.Node_set.elements node.dependents))
+      (if Graph.Node_set.mem node.id result.dirty then "yes" else "no"))
+    (Graph.nodes result.graph);
   Printf.printf "render: %s\n" (string_of_value result.value)
 
 let construct ?(graph = true) program =
@@ -121,7 +121,7 @@ let event_line graph line =
     | Parser.EOF -> Ok (List.rev result)
     | Parser.IDENTIFIER name ->
         if List.mem name seen then error ("duplicate event: " ^ name)
-        else (match Construct.find_source graph name with
+        else (match Graph.find_source graph name with
           | None -> error ("unknown event: " ^ name)
           | Some source ->
               let following = next () in
@@ -163,15 +163,15 @@ let event_line graph line =
   in
   try items [] [] (next ()) with Lexer.Error message | Failure message -> Error message
 
-let run_frames source_has_file construction =
-  let graph = ref (Construct.initialize construction) in
+let run_frames source_has_file (construction : Construct.construction) =
+  let graph = ref (Reactive.initialize construction.graph construction.dirty) in
   let ui = match construction.Construct.value with
-    | Eval.VUI ui -> ui | _ -> raise (Construct.Runtime_error "render is not UI") in
-  List.iter (fun (source : Construct.source) ->
+    | Eval.VUI ui -> ui | _ -> raise (Reactive.Runtime_error "render is not UI") in
+  List.iter (fun (source : Graph.source) ->
     match source.payload_type with
     | Ast.Unit -> Printf.eprintf "%s\n%!" source.name
     | typ -> Printf.eprintf "%s=<%s>\n%!" source.name (string_of_type typ))
-    (Construct.sources !graph);
+    (Graph.sources !graph);
   let previous = ref (Html.render ~pretty:false !graph ui) in
   let tick = ref 0 in
   let print () = Printf.printf "<!-- tick %d -->\n%s\n%!" !tick (Html.render ~pretty:true !graph ui) in
@@ -183,7 +183,7 @@ let run_frames source_has_file construction =
       | Error message -> prerr_endline ("Event error: " ^ message)
       | Ok occurrences ->
           incr tick;
-          graph := Construct.tick !graph occurrences;
+          graph := Reactive.tick !graph occurrences;
           let frame = Html.render ~pretty:false !graph ui in
           if frame <> !previous then (print (); previous := frame)
     done with End_of_file -> ());
@@ -217,7 +217,7 @@ let run mode ~source_has_file source channel =
                 | Error (Construct.Duplicate_source name) -> prerr_endline ("duplicate event: " ^ name); 1
                 | Error (Construct.Evaluation_error error) -> prerr_endline ("Construction error: " ^ string_of_error error); 1))
   with
-  | Construct.Runtime_error message -> prerr_endline ("Internal error: " ^ message); 1
+  | Reactive.Runtime_error message -> prerr_endline ("Internal error: " ^ message); 1
 
 let main () =
   let usage () = prerr_endline "Usage: uigen [--mode auto|eval|construct] [FILE]"; 1 in
