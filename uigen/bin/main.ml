@@ -40,11 +40,11 @@ let string_of_error = function
 
 let evaluate program =
   let rec declarations environment = function
-    | [] -> Eval.eval_with_builtins Eval.pure_builtin environment program.Ast.render |> Result.map_error string_of_error
+    | [] -> Eval.eval environment program.Ast.render |> Result.map_error string_of_error
     | Ast.Event_declaration (name, _) :: _ ->
         Error ("event declaration " ^ name.value ^ " is unsupported in eval mode")
     | Ast.Let (name, _, expression) :: rest ->
-        (match Eval.eval_with_builtins Eval.pure_builtin environment expression with
+        (match Eval.eval environment expression with
          | Error error -> Error (string_of_error error)
          | Ok value -> declarations ((name.value, value) :: environment) rest)
   in

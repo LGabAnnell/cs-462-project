@@ -93,4 +93,6 @@ let () =
   let program = parse "render let x = 3 in if x < 5 then x * 2 else 0" in
   check "parsed program" [] program.render (Ok (VInt 6));
   let program = parse "render let x = 3 in let f = fn (y : Int) -> x + y in [f 1; f 2]" in
-  check "parsed functions and lists" [] program.render (Ok (VList [VInt 4; VInt 5]))
+  check "parsed functions and lists" [] program.render (Ok (VList [VInt 4; VInt 5]));
+  let program = parse "render text (show 1)" in
+  check "parsed nested pure builtins" [] program.render (Ok (VUI (UIText "1")))
