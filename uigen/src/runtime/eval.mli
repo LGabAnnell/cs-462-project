@@ -22,7 +22,7 @@ type error =
 (** Evaluate an expression in an environment. Type annotations are ignored. *)
 val eval : environment -> Ast.expression -> (value, error) result
 
-(** Evaluate with a handler for saturated reactive built-ins. *)
+(** Evaluate with a handler for every saturated built-in application. *)
 val eval_with_builtins :
   (Builtin.t -> value list -> (value, error) result) ->
   environment -> Ast.expression -> (value, error) result
