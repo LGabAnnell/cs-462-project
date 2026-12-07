@@ -116,10 +116,7 @@ and apply_one_with_builtins apply_builtin fn argument =
       eval_with_builtins apply_builtin ((parameter, argument) :: environment) body
   | _ -> Error (Non_function_application fn)
 
-let eval environment expression =
-  eval_with_builtins
-    (fun builtin args -> Error (Invalid_builtin_arguments (builtin, args)))
-    environment expression
+let eval = eval_with_builtins pure_builtin
 
 let apply_with_builtins apply_builtin fn arguments =
   List.fold_left (fun result argument ->

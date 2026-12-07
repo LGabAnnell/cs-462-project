@@ -1,0 +1,61 @@
+\documentclass{article}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+\title{
+  Check-in 2: Progress Report
+}
+\author{
+  Gabriel Annell - 404 998\\
+  \small{\textit{lars.annellrydenvald@epfl.ch}} \and Alex Bastianini - 434 990\\
+  \small{\textit{alex.bastianini@epfl.ch}}
+}
+
+\begin{document}
+
+\maketitle
+
+\medskip
+\noindent\textbf{Vision.} The project consists of designing a functional language based on simply-typed lambda calculus for generating reactive UI. We aim to build an interpreter that outputs HTML given an initial program that can include reactive values. After the first run, the interpreter awaits for the user to input an event, and the output is changed accordingly. We wish to prove that our semantics don't generate inconsistent states (glitch-freedom), that every update finishes in a finite number of steps (productivity) and that progress and preservation hold for the graph construction and for updates.
+
+\medskip
+\noindent\textbf{Summary of progress.} Since the second check-in we have more or less completed the project. We have 
+\begin{itemize}
+	\item formally defined semantics for both graph construction and updates,
+	\item given type judgement rules for type-checking initial programs,
+	\item added proofs for \textit{glitch-freedom} and \textit{productivity},
+	\item implemented a compiler and runtime for the language
+\end{itemize}
+
+\medskip
+\noindent\textbf{Activity breakdown.}\\
+Alex Bastianini
+\begin{itemize}
+\item Language semantics
+\item Type system
+\item Scoping proofs
+\item Proofs
+\end{itemize}
+
+\noindent Gabriel Annell
+Implemented compiler + runtime following the specifications
+
+\medskip
+\noindent\textbf{Productivity analysis.} For this check-in we have provided the proofs for \textit{glitch-freedom} \textit{productivity}, as well as implemented type-checking and a runtime for the language.
+
+\medskip
+\noindent\textbf{Self-assessment.} Our grade for this phase would be satisfactory-good, as we were able to produce almost all proofs (missing \textit{type soundness}) and a full implementation of the language.
+
+\medskip
+\noindent\textbf{Goals for the next phase.}
+\begin{itemize}
+\item Satisfactory: complete the implementation of the interpreter and prove glitch-freedom
+\item Good: in addition, prove type soundness and productivity
+\item Excellent: do all of the above and find other interesting properties to prove, or add the possibility to add/remove nodes of the graph in a reactive manner (define semantics and redo proofs).
+\end{itemize}
+
+\end{document}
