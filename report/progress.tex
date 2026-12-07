@@ -20,12 +20,16 @@
 \maketitle
 
 \medskip
-\noindent\textbf{Vision.} The project consists of designing a functional language based on simply-typed lambda calculus for generating reactive UI. We aim to build an interpreter that outputs HTML given an initial program that can include reactive values. After the first run, the interpreter awaits for the user to input an event, and the output is changed accordingly. We wish to prove that our semantics don't generate inconsistent states (glitch-freedom), that every update finishes in a finite number of stepps (productivity) and that progress and preservation hold for the graph construction and for updates.
+\noindent\textbf{Vision.} The project consists of designing a functional language based on simply-typed lambda calculus for generating reactive UI. We aim to build an interpreter that outputs HTML given an initial program that can include reactive values. After the first run, the interpreter awaits for the user to input an event, and the output is changed accordingly. We wish to prove that our semantics don't generate inconsistent states (glitch-freedom), that every update finishes in a finite number of steps (productivity) and that progress and preservation hold for the graph construction and for updates.
 
 \medskip
-\noindent\textbf{Summary of progress.} Since the first check-in we have made noticeable progress. We have formally defined semantics for both graph construction and updates, and given type judgement rules for type-checking initial programs. In addition, we have also scoped the properties that we would like to prove and we have thought about how we would do so.
-
-We have also implemented a parser for the language in OCaml.
+\noindent\textbf{Summary of progress.} Since the second check-in we have more or less completed the project. We have 
+\begin{itemize}
+	\item formally defined semantics for both graph construction and updates,
+	\item given type judgement rules for type-checking initial programs,
+	\item added proofs for \textit{glitch-freedom} and \textit{productivity},
+	\item implemented a compiler and runtime for the language
+\end{itemize}
 
 \medskip
 \noindent\textbf{Activity breakdown.}\\
@@ -41,10 +45,10 @@ Alex Bastianini
 Implemented compiler + runtime following the specifications
 
 \medskip
-\noindent\textbf{Productivity analysis.} For this check-in we have provided the complete 
+\noindent\textbf{Productivity analysis.} For this check-in we have provided the proofs for \textit{glitch-freedom} \textit{productivity}, as well as implemented type-checking and a runtime for the language.
 
 \medskip
-\noindent\textbf{Self-assessment.} Our grade for this phase would be satisfactory-good, as we were able to produce all proofs and a full implementation of the language.
+\noindent\textbf{Self-assessment.} Our grade for this phase would be satisfactory-good, as we were able to produce almost all proofs (missing \textit{type soundness}) and a full implementation of the language.
 
 \medskip
 \noindent\textbf{Goals for the next phase.}
