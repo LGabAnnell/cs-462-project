@@ -2,7 +2,9 @@
 opam-version: "2.0"
 synopsis: "A DSL for UI generation"
 depends: [
-  "ocaml"
+  "ocaml" {>= "4.14"}
+  "uucp" {>= "1.1.0"}
+  "uuseg" {>= "1.1.0"}
   "dune" {>= "3.0"}
   "odoc" {with-doc}
 ]

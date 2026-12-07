@@ -10,6 +10,9 @@ let keyword = function
   | "UI" -> UI_TYPE | "Unit" -> UNIT_TYPE | "List" -> LIST_TYPE
   | "Behaviour" -> BEHAVIOUR_TYPE | "Event" -> EVENT_TYPE
   | "true" -> TRUE | "false" -> FALSE
+  | ("show" | "text" | "column" | "row" | "dyn") as name -> BUILTIN1 name
+  | ("button" | "map" | "mapE" | "filterE" | "hold") as name -> BUILTIN2 name
+  | ("map2" | "mergeWith" | "fold" | "snapshot") as name -> BUILTIN3 name
   | name -> IDENTIFIER name
 }
 
@@ -21,11 +24,20 @@ rule token = parse
   | whitespace { token lexbuf }
   | '\n' { Lexing.new_line lexbuf; token lexbuf }
   | digit+ as n {
-      try INTEGER (int_of_string n)
-      with Failure _ -> raise (Error ("Integer out of range: " ^ n))
+      try
+        let value = Int64.of_string n in
+        if value = Int64.shift_left 1L 62 then MIN_MAG
+        else if value > Int64.of_int max_int then raise Exit
+        else INTEGER (Int64.to_int value)
+      with Failure _ | Exit -> raise (Error ("Integer out of range: " ^ n))
     }
   | identifier as name { keyword name }
-  | '"' { string_literal (Buffer.create 32) lexbuf }
+  | '"' {
+      let start_pos = Lexing.lexeme_start_p lexbuf in
+      let token = string_literal (Buffer.create 32) lexbuf in
+      lexbuf.Lexing.lex_start_p <- start_pos;
+      token
+    }
   | "->" { ARROW } | "==" { EQUAL }
   | '(' { LPAREN } | ')' { RPAREN } | '[' { LBRACKET } | ']' { RBRACKET }
   | ':' { COLON } | ';' { SEMICOLON } | '=' { ASSIGN }
@@ -39,6 +51,7 @@ and string_literal buffer = parse
   | "\\\\" { Buffer.add_char buffer '\\'; string_literal buffer lexbuf }
   | "\\n" { Buffer.add_char buffer '\n'; string_literal buffer lexbuf }
   | "\\t" { Buffer.add_char buffer '\t'; string_literal buffer lexbuf }
+  | "\\r" { Buffer.add_char buffer '\r'; string_literal buffer lexbuf }
   | '\\' _ as escape { raise (Error ("Invalid string escape: " ^ escape)) }
   | '\\' eof { raise (Error "Unterminated string escape") }
   | '\n' { Lexing.new_line lexbuf; Buffer.add_char buffer '\n'; string_literal buffer lexbuf }

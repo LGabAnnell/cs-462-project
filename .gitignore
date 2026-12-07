@@ -25,3 +25,4 @@ _minted-*/
 parser.mli
 parser.ml
 parser.output
+.vscode
