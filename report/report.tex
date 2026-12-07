@@ -56,7 +56,7 @@ We propose a language for user interface (UI) generation, meant to be passed to 
 \section{Semantics}
 The language's behaviour can be divided into distinct layers, which we'll describe using different semantics that share domains and functions listed below:
 
-\paragraph{Semantic domains.}
+\paragraph{Semantic domains}
 \begin{align*}
 \sigma &\in \mathit{Loc} && \text{store locations, one per node of the graph}\\
   \Sigma & \subset \mathit{Loc} &&\\
@@ -75,7 +75,7 @@ Graph node kinds fall into two classes, which matches the \texttt{Behaviour}/\te
 \end{align*}
 where the $\sigma$'s are the parents of the node. A behaviour node stores a plain value that persists from tick to tick, while an event node stores an occurrence that is only meaningful for the current tick. In the paper \cite{10.1007/11693024_20} the behaviour nodes are called \textit{signals}, and functions that take reactive values are implicitly lifted; this is in contrast to our language where the possible operations that depend on and/or return reactive values are explicit. The name $x$ of a source is the name declared by \texttt{event x : D}, and is used by the CLI and by \texttt{button}. 
 
-\paragraph{Useful functions.}
+\paragraph{Useful functions}
 \begin{align*}
 V_S(\sigma) &= c \quad\text{where } S(\sigma) = (c,\_,\_) && \text{current contents}\\
 S[\sigma \leftarrow c] &= S[\sigma \mapsto (c,k,\Sigma)] \quad\text{where } S(\sigma) = (\_,k,\Sigma) && \text{replace contents only}\\
@@ -88,8 +88,8 @@ A_{\mathrm{e}}(\Sigma,o) &= \begin{cases}\Sigma & o = \some{\_}\\ \emptyset & o 
 \mathrm{inject}(S,\varepsilon_t) &= S[\sigma \leftarrow \some{v}]\ \ \forall (\sigma,v) \in \varepsilon_t && \text{insert the environment's occurrences}
 \end{align*}
 
-\medskip
-\noindent\textbf{Change test.} Write $c_0 \doteq c$ (``unchanged'') when $c_0 \neq \bot$ and $c_0$ and $c$ are structurally identical values that contain no $\lambda$, comparing locations $\sigma$ by identity. In particular a node still at $\bot$ always propagates, and any value containing a function counts as changed. Since every function is pure, extra propagation never changes the stabilised store or any frame, so any relation contained in semantic equality is admissible here. The language's own \texttt{==} (\textsc{T-Eq}) is separate: it only covers \texttt{Int}, \texttt{Bool} and \texttt{String}.
+\subsubsection*{Deciding propagation}
+Write $c_0 \doteq c$ (``unchanged'') when $c_0 \neq \bot$ and $c_0$ and $c$ are structurally identical values that contain no $\lambda$, comparing locations $\sigma$ by identity. In particular a node still at $\bot$ always propagates, and any value containing a function counts as changed. Since every function is pure, extra propagation never changes the stabilised store or any frame, so any relation contained in semantic equality is admissible here. The language's own \texttt{==} (\textsc{T-Eq}) is separate: it only covers \texttt{Int}, \texttt{Bool} and \texttt{String}.
 
 \medskip
 Some helper functions for managing event nodes:
@@ -99,11 +99,13 @@ Some helper functions for managing event nodes:
 \mathrm{snapshot}(f,o,c) &= \begin{cases}\some{v} & o = \some{a},\ f\ a\ c \cstar v\\ \none & o = \none\end{cases}
 \end{align*}
 
+We will define the evaluation $ \cstar $ in the following paragraph.
+
 \subsection{Core $ \lambda $-calculus}\label{sec:core}
 The core of the language can be easily translated to an applied $ \lambda $-calculus with \texttt{if}, \texttt{let}, pure built-ins and lists of expressions. We define a small-step CBV operational semantics for this subset.
 
 
-\paragraph{Values, expressions and evaluation contexts.}
+\subsubsection*{Built-ins and $ \delta $}
 Here $\oplus$ ranges over \texttt{binop} and $b$ over the built-ins, the latter are split into two groups:
 \begin{itemize}
   \item the \emph{pure} ones (treated as values, except $\kw{show}$ that is handled by $\delta$ below): 
@@ -117,7 +119,8 @@ Here $\oplus$ ranges over \texttt{binop} and $b$ over the built-ins, the latter 
 \end{itemize}
 Note that built-ins are not values. The names are reserved words. Each has a fixed arity and may occur only as the head of an application with exactly that many arguments. A reserved word cannot be bound by $\kw{let}$, $\lambda$ or $\kw{event}$, and an unapplied or partially applied built-in is a syntax error. In particular a built-in cannot be passed as an argument: one writes $\kw{map}\ (\lambda(x{:}\kw{Int}).\,\kw{show}\ x)\ n$, not $\kw{map}\ \kw{show}\ n$.
 
-\paragraph{Node-free expressions.} The body of a $\lambda$ is a \emph{node-free} expression $p$: it contains no application of a reactive built-in, at any depth, including inside nested $\lambda$s. It may still mention event and behaviour variables, which it can pass to $\kw{button}$ and $\kw{dyn}$, but it can neither create graph nodes nor inspect the contents of an event or behaviour.
+\subsubsection*{Expression Syntax}
+The body of a $\lambda$ is a \emph{node-free} expression $p$: it contains no application of a reactive built-in, at any depth, including inside nested $\lambda$s. It may still mention event and behaviour variables, which it can pass to $\kw{button}$ and $\kw{dyn}$, but it can neither create graph nodes nor inspect the contents of an event or behaviour.
 \begin{align*}
   p &::= v \mid x \mid p\ p \mid \kw{if}\ p\ \kw{then}\ p\ \kw{else}\ p \mid \kw{let}\ x = p\ \kw{in}\ p \mid \kw{let}\ x{:}T = p\ \kw{in}\ p \mid p \oplus p \mid [p;\dots;p] \mid \kw{show}\ p\\
   v &::= n \mid \kw{true} \mid \kw{false} \mid s \mid () \mid [v;\dots;v] \mid u \mid \sigma \mid \lambda(x{:}T).p \mid b_{\mathrm{pure}\setminus\kw{show}}\ p\cdots p\\
@@ -130,7 +133,8 @@ E &::= [\,] \mid E\ e \mid v\ E \mid \kw{if}\ E\ \kw{then}\ e\ \kw{else}\ e \mid
 
 Note that $ p \subseteq e $ and $ v \subseteq p $.
 
-\paragraph{Core reduction.} The following rules relate expressions, $e \cstep e'$:
+\subsubsection*{Core reduction}
+The following rules relate expressions, $e \cstep e'$:
 \begin{align*}
 (\lambda(x{:}T).\,p)\ v &\cstep p[v/x] & &\textsc{($\beta_v$)}\\
 \kw{let}\ x = v\ \kw{in}\ e &\cstep e[v/x] & &\textsc{(Let)}\\
@@ -152,7 +156,7 @@ We write $\cstar$ for the reflexive transitive closure of $\cstep$.
 
 This extention to the core $ \lambda $-calculus constructs the dataflow graph when the program is first run. We use small-step operational semantics to describe this.
 
-\paragraph{Construction rules.}
+\subsubsection*{Construction Rules}
 Configurations are $\cfg{S}{I}{e}$, and the core rules above are lifted to them by (Ctx). In each rule below $\sigma \notin \mathrm{dom}(S)$ is fresh, so every node's parents have strictly smaller locations than the node itself. This makes the graph acyclic by construction. Declarations are sequential, so a node can only refer to earlier ones.
 
 \rul{(Map)}{S' = \mathrm{reg}(\sigma,\{\sigma_1\},\ S[\sigma \mapsto (\bot,(\kw{map}\ f\ \sigma_1),\emptyset)])}
@@ -177,7 +181,7 @@ Only \textsc{Map} and \textsc{Map2} nodes are added to the dirty set at construc
 
 These rules describe how the store evolves in response to external events. A step is $\cfg{S}{I}{t} \ustep \cfg{S'}{I'}{t'}$, where $t$ is the current tick and $f \cdots \cstar v$ uses only the core reduction. A dirty node $\sigma$ may only be recomputed when no dirty node is upstream of it, i.e.\ $\fire$.
 
-\paragraph{Behaviour nodes.}
+\subsubsection*{Behaviour Rules}
 \rul{(U-Map)}{\fire \qquad S(\sigma) = (c_0,(\kw{map}\ f\ \sigma_1),\Sigma) \qquad f\ V_S(\sigma_1) \cstar c}
 {\cfg{S}{I}{t} \ustep \cfg{S[\sigma \leftarrow c]}{(I \setminus \{\sigma\}) \cup A_{\mathrm{b}}(\Sigma,c_0,c)}{t}}
 \rul{(U-Map2)}{\fire \qquad S(\sigma) = (c_0,(\kw{map2}\ f\ \sigma_1\ \sigma_2),\Sigma) \qquad f\ V_S(\sigma_1)\ V_S(\sigma_2) \cstar c}
@@ -187,7 +191,7 @@ These rules describe how the store evolves in response to external events. A ste
 \rul{(U-Hold)}{\fire \qquad S(\sigma) = (a,(\kw{hold}\ \sigma_1),\Sigma) \qquad V_S(\sigma_1) = \some{v}}
 {\cfg{S}{I}{t} \ustep \cfg{S[\sigma \leftarrow v]}{(I \setminus \{\sigma\}) \cup A_{\mathrm{b}}(\Sigma,a,v)}{t}}
 
-\paragraph{Event nodes.}
+\subsubsection*{Event Rules}
 \rul{(U-MapE)}{\fire \quad S(\sigma) = (\_,(\kw{mapE}\ f\ \sigma_1),\Sigma) \quad V_S(\sigma_1) = \some{v} \quad f\ v \cstar v' \quad o = \some{v'}}
 {\cfg{S}{I}{t} \ustep \cfg{S[\sigma \leftarrow o]}{(I \setminus \{\sigma\}) \cup A_{\mathrm{e}}(\Sigma,o)}{t}}
 \rul{(U-FilterE)}{\fire \quad S(\sigma) = (\_,(\kw{filterE}\ f\ \sigma_1),\Sigma) \quad V_S(\sigma_1) = \some{v} \quad f\ v \cstar b \quad o = \mathrm{filter}(b,v)}
@@ -198,7 +202,7 @@ These rules describe how the store evolves in response to external events. A ste
 {\cfg{S}{I}{t} \ustep \cfg{S[\sigma \leftarrow o]}{(I \setminus \{\sigma\}) \cup A_{\mathrm{e}}(\Sigma,o)}{t}}
 \textsc{Snapshot} is registered on both parents so that the behaviour is up to date when the event is processed, but only an occurrence of the event produces an output: a tick in which only the behaviour changed yields $\none$.
 
-\paragraph{Tick.}
+\subsubsection*{Tick Rule}
 The buffered events are evaluated only when the system is stable, so when $I = \emptyset$. All events are then reset, the occurrences of the next tick are inserted into their sources, and the direct dependents of those sources become dirty:
 \rul{(U-Tick)}{F = \mathrm{dom}(\varepsilon(t+1)) \qquad S' = \mathrm{inject}(\mathrm{clear}(S),\ \varepsilon(t+1))}
 {\cfg{S}{\emptyset}{t} \ustep \cfg{S'}{D_S(F)}{t+1}}
@@ -230,13 +234,16 @@ where $\mathrm{esc}$ escapes the HTML special characters: it maps \texttt{\&} to
 \end{enumerate}
 The same $u$ is used for every frame: only the contents of the store change, and $\kw{dyn}$ nodes are the only places where the rendered text depends on them.
 
-\paragraph{Well-formed source programs.} Event names are global and unique. Each declaration \texttt{event x : D} must precede every use of the name $x$, and declaring a name twice, rebinding it with $\kw{let}$ or $\lambda$, or using it before its declaration is a syntax error. Hence the $\sigma_i$ and the $x_i$ of (Init) are in bijection. Payload types are restricted to $D \in \{\kw{Int},\kw{Bool},\kw{String},\kw{Unit}\}$, and $\Gamma_0$ is restricted accordingly. In $\kw{button}\ e_1\ e_2$ the second argument must be the name $x$ of a declared event \texttt{event x : Unit}; aliases such as \texttt{let b = click in button "x" b} are rejected. Hence after (Init) every $\kw{button}$ refers to a source node, and $R(S,\ \kw{button}\ s\ \sigma)$ is always defined.
+\subsubsection*{Declarations and Source Events}
+Event names are global and unique. Each declaration \texttt{event x : D} must precede every use of the name $x$, and declaring a name twice, rebinding it with $\kw{let}$ or $\lambda$, or using it before its declaration is a syntax error. Hence the $\sigma_i$ and the $x_i$ of (Init) are in bijection. Payload types are restricted to $D \in \{\kw{Int},\kw{Bool},\kw{String},\kw{Unit}\}$, and $\Gamma_0$ is restricted accordingly. In $\kw{button}\ e_1\ e_2$ the second argument must be the name $x$ of a declared event \texttt{event x : Unit}; aliases such as \texttt{let b = click in button "x" b} are rejected. Hence after (Init) every $\kw{button}$ refers to a source node, and $R(S,\ \kw{button}\ s\ \sigma)$ is always defined.
 
-\paragraph{Input and output streams.} The program is read from the file given as argument, and event lines are read from standard input until end of input. If no file is given, the program is read from standard input instead, and the run ends after printing $h_0$ (static rendering). A program that declares no events rejects every non-blank input line as an unknown name.
+\subsubsection*{Passing Events}
+The program is read from the file given as argument, and event lines are read from standard input until end of input. If no file is given, the program is read from standard input instead, and the run ends after printing $h_0$ (static rendering). A program that declares no events rejects every non-blank input line as an unknown name.\\
 
-\paragraph{Event lines.} A line is a sequence of items separated by spaces, each of the form \texttt{x=lit}, where $x$ is a declared event name and \texttt{lit} is a literal of its declared type, written as in the language (\texttt{-3}, \texttt{true}, \texttt{"two words"}, \texttt{()}). For a $\kw{Unit}$ event, \texttt{=()} may be omitted, so a button click is just its name. The items on one line are the occurrences $\varepsilon(t+1)$ of a single tick, and a name may appear at most once. A blank line is an idle tick ($\varepsilon(t+1) = \emptyset$) and prints nothing. A line that fails any check (unknown name, wrong payload type, duplicate name, malformed literal, missing payload) is reported on standard error, is not a tick, and leaves the state and $t$ unchanged. For example \texttt{inc} and \texttt{name="Ada Lovelace" n=-3} are valid lines for suitable declarations. Only $\kw{Unit}$ events can be fired from the HTML (by buttons); events with other payload types are command-line only.
+A line is a sequence of items separated by spaces, each of the form \texttt{x=lit}, where $x$ is a declared event name and \texttt{lit} is a literal of its declared type, written as in the language (\texttt{-3}, \texttt{true}, \texttt{"two words"}, \texttt{()}). For a $\kw{Unit}$ event, \texttt{=()} may be omitted, so a button click is just its name. The items on one line are the occurrences $\varepsilon(t+1)$ of a single tick, and a name may appear at most once. A blank line is an idle tick ($\varepsilon(t+1) = \emptyset$) and prints nothing. A line that fails any check (unknown name, wrong payload type, duplicate name, malformed literal, missing payload) is reported on standard error, is not a tick, and leaves the state and $t$ unchanged. Only $\kw{Unit}$ events can be fired from the HTML (by buttons), events with other payload types are command-line only.
 
-\paragraph{Output format.} A frame is printed as the line \texttt{\textless!-- tick N --\textgreater}, where \texttt{N} is the tick that produced it (0 for the initial frame), followed by the HTML indented by two spaces per nesting level. Each \texttt{span} or \texttt{button} is on one line, each $\kw{column}$ or $\kw{row}$ has its tags on separate lines (or on one line if it is empty), and $\kw{dyn}$ adds neither an element nor indentation. Frames that are not printed because $h_{t+1} = h_t$ leave gaps in \texttt{N}. The header line cannot occur inside a frame, because $<$ is always escaped. Frames are compared on the unindented string $R(S,u)$, and printing is a deterministic function of it. Frames go to standard output, errors to standard error, and output is flushed after each frame. For example:
+\subsubsection*{Output Format}
+A frame is printed as the line \texttt{\textless!-- tick N --\textgreater}, where \texttt{N} is the tick that produced it (0 for the initial frame), followed by the HTML indented by two spaces per nesting level. Each \texttt{span} or \texttt{button} is on one line, each $\kw{column}$ or $\kw{row}$ has its tags on separate lines (or on one line if it is empty), and $\kw{dyn}$ adds neither an element nor indentation. Frames that are not printed because $h_{t+1} = h_t$ leave gaps in \texttt{N}. The header line cannot occur inside a frame, because $<$ is always escaped. Frames are compared on the unindented string $R(S,u)$, and printing is a deterministic function of it. Frames go to standard output, errors to standard error, and output is flushed after each frame. For example:
 \begin{verbatim}
 <!-- tick 0 -->
 <div class="column">
@@ -259,19 +266,20 @@ where $\Gamma$ maps variables to types and $\Sigma$ maps store locations to node
 For a source program $\Sigma = \emptyset$, so a location $\sigma$ appearing in the input is a type error, so
 $\Sigma$ is only needed for the preservation proof.
 
-\paragraph{Types.} The metavariables $A, B, C$ range over \emph{plain} types, which cannot contain
+\subsubsection*{Types}
+The metavariables $A, B, C$ range over \emph{plain} types, which cannot contain
 $\kw{Behaviour}$ or $\kw{Event}$. This stop events and behaviours from being passed to, returned by, or stored in functions and lists. Together with the node-free restriction on $\lambda$-bodies (Section~\ref{sec:core}), this guarantees that a function never allocates graph nodes while a tick is running.
 \begin{align*}
 A, B, C &::= \kw{Int} \mid \kw{Bool} \mid \kw{String} \mid \kw{Unit} \mid \kw{UI} \mid \kw{List}\ A \mid A \to B\\
 \tau &::= A \mid \kw{Behaviour}\ A \mid \kw{Event}\ A
 \end{align*}
+\\
 
-\paragraph{Variables, locations and literals.}
 \rul{(T-Lit)}{\ }{\tj n : \kw{Int} \qquad \tj \kw{true},\kw{false} : \kw{Bool} \qquad \tj s : \kw{String} \qquad \tj () : \kw{Unit}}
 \rul{(T-Var)}{\Gamma(x) = \tau}{\tj x : \tau}
 \rul{(T-Loc)}{\Sigma(\sigma) = \tau}{\tj \sigma : \tau}
+\\
 
-\paragraph{Functions, let, conditionals and lists.}
 \rul{(T-Lam)}{\Sigma;\Gamma, x{:}A \vdash e : B}{\tj \lambda(x{:}A).\,e : A \to B}
 \rul{(T-App)}{\tj e_1 : A \to B \qquad \tj e_2 : A}{\tj e_1\ e_2 : B}
 \rul{(T-Let)}{\tj e_1 : \tau_1 \qquad \Sigma;\Gamma, x{:}\tau_1 \vdash e_2 : \tau_2}{\tj \kw{let}\ x = e_1\ \kw{in}\ e_2 : \tau_2}
@@ -279,9 +287,9 @@ A, B, C &::= \kw{Int} \mid \kw{Bool} \mid \kw{String} \mid \kw{Unit} \mid \kw{UI
 {\tj \kw{let}\ x{:}T = e_1\ \kw{in}\ e_2 : \tau_2}
 \rul{(T-If)}{\tj e_c : \kw{Bool} \qquad \tj e_1 : \tau \qquad \tj e_2 : \tau}
 {\tj \kw{if}\ e_c\ \kw{then}\ e_1\ \kw{else}\ e_2 : \tau}
-\rul{(T-List)}{\tj e_i : A \quad (1 \le i \le n,\ n \ge 1)}{\tj [e_1;\dots;e_n] : \kw{List}\ A}
+\rul{(T-List)}{\tj e_i : A \quad (1 \le i \le n,\ n \ge 0)}{\tj [e_1;\dots;e_n] : \kw{List}\ A}
+\\
 
-\paragraph{Operators.}
 \rul{(T-Arith)}{\tj e_1 : \kw{Int} \qquad \tj e_2 : \kw{Int} \qquad \oplus \in \{+,-,*\}}{\tj e_1 \oplus e_2 : \kw{Int}}
 \rul{(T-Lt)}{\tj e_1 : \kw{Int} \qquad \tj e_2 : \kw{Int}}{\tj e_1 < e_2 : \kw{Bool}}
 \rul{(T-Eq)}{\tj e_1 : A \qquad \tj e_2 : A \qquad A \in \{\kw{Int},\kw{Bool},\kw{String}\}}{\tj e_1 == e_2 : \kw{Bool}}
@@ -289,8 +297,7 @@ A, B, C &::= \kw{Int} \mid \kw{Bool} \mid \kw{String} \mid \kw{Unit} \mid \kw{UI
 
 \noindent Built-ins occur only in saturated applications (Section~\ref{sec:core}), so every rule below types an application and never a bare built-in name.
 
-\paragraph{UI built-ins.} The UI values $u$ of the semantic syntax are saturated applications of these
-constructors, so the same rules type them at run time.
+\subsubsection*{UI built-ins}
 \rul{(T-Show)}{\tj e : \kw{Int}}{\tj \kw{show}\ e : \kw{String}}
 \rul{(T-Text)}{\tj e : \kw{String}}{\tj \kw{text}\ e : \kw{UI}}
 \rul{(T-Button)}{\tj e_1 : \kw{String} \qquad \tj e_2 : \kw{Event}\ \kw{Unit}}{\tj \kw{button}\ e_1\ e_2 : \kw{UI}}
@@ -298,7 +305,7 @@ constructors, so the same rules type them at run time.
 \rul{(T-Column)}{\tj e : \kw{List}\ \kw{UI}}{\tj \kw{column}\ e : \kw{UI} \qquad \tj \kw{row}\ e : \kw{UI}}
 \rul{(T-Dyn)}{\tj e : \kw{Behaviour}\ \kw{UI}}{\tj \kw{dyn}\ e : \kw{UI}}
 
-\paragraph{Reactive built-ins.}
+\subsubsection*{Reactive built-ins}
 \rul{(T-Map)}{\tj f : A \to B \qquad \tj e : \kw{Behaviour}\ A}{\tj \kw{map}\ f\ e : \kw{Behaviour}\ B}
 \rul{(T-Map2)}{\tj f : A \to B \to C \qquad \tj e_1 : \kw{Behaviour}\ A \qquad \tj e_2 : \kw{Behaviour}\ B}
 {\tj \kw{map2}\ f\ e_1\ e_2 : \kw{Behaviour}\ C}
@@ -312,7 +319,8 @@ constructors, so the same rules type them at run time.
 \rul{(T-Snapshot)}{\tj f : A \to B \to C \qquad \tj e_1 : \kw{Event}\ A \qquad \tj e_2 : \kw{Behaviour}\ B}
 {\tj \kw{snapshot}\ f\ e_1\ e_2 : \kw{Event}\ C}
 
-\paragraph{Programs.} A program, desugared to a single expression $e_{\mathit{prog}}$, is well typed when
+\subsubsection*{Programs}
+A program, desugared to a single expression $e_{\mathit{prog}}$, is well typed when
 \[ \emptyset;\Gamma_0 \vdash e_{\mathit{prog}} : \kw{UI}. \]
 where the initial context $ \Gamma_0 $ is given by collecting all event declarations $ \kw{event}\ x_i : D $, with $D \in \{\kw{Int},\kw{Bool},\kw{String},\kw{Unit}\}$, and setting
 \[

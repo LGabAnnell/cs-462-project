@@ -22,37 +22,29 @@
 \subsection{Glitch-freedom}\label{sec:glitch}
 
 \begin{definition}[Recomputation]\label{def:recomp}
-An update step \emph{recomputes} $\sigma$ if it is an instance of
-\textsc{U-Map}, \textsc{U-Map2}, \textsc{U-Fold}, \textsc{U-Hold},
-\textsc{U-MapE}, \textsc{U-FilterE}, \textsc{U-Merge} or \textsc{U-Snapshot}
-whose distinguished node (the $\sigma$ of the rule) is $\sigma$.
+An update step \emph{recomputes} $\sigma$ if it is an instance if the distinguished node (the $\sigma$ of the rule) is $\sigma$.
 \end{definition}
 
 \begin{definition}[Run]\label{def:run}
 A \emph{run} from $\cfg{S}{I}{t}$ is a finite or infinite sequence of update steps
 $\cfg{S}{I}{t} \ustep \cfg{S_1}{I_1}{t} \ustep \cdots$ none of which is an instance of
 \textsc{U-Tick}; in particular the tick $t$ is constant along a run.
-The initialisation $\cfg{S_c}{I_0}{0} \ustar \cfg{S_1}{\emptyset}{0}$ and the update after each
-tick $\cfg{S'}{I'}{t+1} \ustar \cfg{S_{t+1}}{\emptyset}{t+1}$ are runs.
 \end{definition}
 
 \begin{definition}[Reachability]\label{def:reach}
 A configuration $\cfg{S}{I}{t}$ is \emph{reachable} from a program $e_{\mathit{prog}}$ if
 $\mathrm{start}(e_{\mathit{prog}}) \step^{*} \cfg{S_c}{I_0}{u}$ by graph construction and
 $\cfg{S_c}{I_0}{0} \ustar \cfg{S}{I}{t}$ by update steps in which every \textsc{U-Tick} step
-injects an input $\varepsilon(t+1)$ accepted by the input check of Section~\ref{sec:prog}
-(declared names, payloads of the declared type, no duplicates).
+injects an input $\varepsilon(t+1)$ accepted by the input check of Section~\ref{sec:prog}.
 \end{definition}
 
-\noindent All stores below are stores of reachable configurations.
 
 \begin{proposition}[One node per step]\label{prop:one}
 A run step recomputes exactly one node $\sigma$, and $\sigma \in I \setminus \dfrd_S(I)$, where
-$I$ is the dirty set before the step. In particular $\sigma \in I$.
+$I$ is the dirty set before the step.
 \end{proposition}
 \begin{gfproof}
-A run step is an instance of exactly one of the rules of Definition~\ref{def:recomp}, each of
-which has a single distinguished node $\sigma$ and the premise $\sigma \in I \setminus \dfrd_S(I)$.
+  Immediate by cases on update rules.
 \end{gfproof}
 
 \begin{proposition}[Update steps keep kinds and dependents]\label{prop:keep}
@@ -70,10 +62,7 @@ also defined through $S[\sigma \leftarrow c]$.
 \begin{definition}[Dependency relation]\label{def:rel}
 For a store $S$, the \emph{dependency relation} is
 $\rel_S = \{(\sigma,\sigma') \mid \sigma' \in D_S(\{\sigma\})\}$, i.e.\ $\sigma'$ is a direct
-dependent of $\sigma$. For a relation $\rel$ on $\mathit{Loc}$ and a set $X$ we write
-$\rel[X] = \{\sigma' \mid \exists \sigma \in X.\ (\sigma,\sigma') \in \rel\}$, $\rel^{+}$ for
-the transitive closure and $\rel^{*}$ for the reflexive-transitive closure. Images are
-monotone in $X$ and distribute over union.
+dependent of $\sigma$.
 \end{definition}
 
 \begin{proposition}[Dependency relation and $\dfrd$]\label{prop:rel}
@@ -95,7 +84,7 @@ for every $\sigma$.
 \end{lemma}
 \begin{gfproof}
 The only operation that adds a dependent is $\mathrm{reg}(\sigma,P,S)$ in the construction rules,
-which makes the new node $\sigma$ a dependent of each parent $\sigma' \in P$; (Init) creates sources
+which makes the new node $\sigma$ a dependent of each parent $\sigma' \in P$. (Init) creates sources
 without dependents. In these rules $\sigma$ is fresh, so $\sigma$ is greater than every location in
 $\mathrm{dom}(S)$, in particular greater than its parents. By Proposition~\ref{prop:keep}, no
 update step adds a dependent. So every edge $(\sigma',\sigma)$ of $\rel_S$ goes from a smaller to a
@@ -130,7 +119,6 @@ We argue by induction on $n$.
   If $\sigma' \in X_n \subseteq \rel[\{\sigma_n\}]$, then $\sigma_n \in I_n \subseteq \rel^{*}[I]$ by the
   induction hypothesis, so $\sigma' \in \rel^{+}[I] \subseteq \rel^{*}[I]$ by transitivity.
 \end{itemize}
-The argument does not use the final configuration, so the lemma holds for every finite run.
 \end{gfproof}
 
 \begin{lemma}[One step cannot make its node reachable again]\label{lem:once}
