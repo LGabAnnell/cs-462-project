@@ -1,68 +1,116 @@
+% =====================================================================
+% Glitch-freedom proof, ready to paste into the report (Section "Proofs").
+% Valid anywhere in the document body, so no preamble edit is required.
+% Uses the report's macros: \cfg, \ustep, \ustar, \dfrd, \kw.
+%
+% Mapping to the handwritten proof and to glitch-freedom-proof.md:
+%   Def. 4 + Prop. 2, 3 + Lemma 1 = L3 (dependency relation)
+%   Prop. 1 = L4 (fireable nodes)    Prop. 4 = L5 (shape of dirty set)
+%   Lemma 2 = L1    Lemma 3 = L2    Theorem 1 = C1
+% =====================================================================
+
+% --- small helpers (the standard \newtheorem needs no extra package) ---
 \providecommand{\rel}{\mathcal{R}}
 \newtheorem{lemma}{Lemma}
 \newtheorem{theorem}{Theorem}
 \newtheorem{corollary}{Corollary}
+\newtheorem{proposition}{Proposition}
+\newtheorem{definitionx}{Definition}
+\newenvironment{definition}[1][]{\begin{definitionx}[#1]\upshape}{\end{definitionx}} % upright body
 \newenvironment{gfproof}{\par\noindent\textit{Proof.}\ }{\hfill$\square$\par\medskip}
 
 \subsection{Glitch-freedom}\label{sec:glitch}
 
-\paragraph{Setting.}
-A \emph{run} is a sequence of update steps
-$\cfg{S}{I}{t} \ustep \cfg{S_1}{I_1}{t} \ustep \cdots$ that uses no
-\textsc{U-Tick} step, so the tick $t$ is constant. 
-A step \emph{recomputes} $\sigma$ if it applies one of
+\begin{definition}[Recomputation]\label{def:recomp}
+An update step \emph{recomputes} $\sigma$ if it is an instance of
 \textsc{U-Map}, \textsc{U-Map2}, \textsc{U-Fold}, \textsc{U-Hold},
 \textsc{U-MapE}, \textsc{U-FilterE}, \textsc{U-Merge} or \textsc{U-Snapshot}
-to the node $\sigma$. Each of these rules has the premise
-$\sigma \in I \setminus \dfrd_S(I)$, so every step recomputes exactly one node.
+whose distinguished node (the $\sigma$ of the rule) is $\sigma$.
+\end{definition}
 
-For a relation $\rel$ on $\mathit{Loc}$ and a set $X$, write
-$\rel[X] = \{\sigma' \mid \exists \sigma \in X.\ (\sigma,\sigma') \in \rel\}$.
-Let $\rel^{+}$ be the transitive closure and $\rel^{*}$ the reflexive-transitive
-closure, so $\rel^{*}[X] = X \cup \rel^{+}[X]$. Images are monotone in $X$ and
-distribute over union.
+\begin{definition}[Run]\label{def:run}
+A \emph{run} from $\cfg{S}{I}{t}$ is a finite or infinite sequence of update steps
+$\cfg{S}{I}{t} \ustep \cfg{S_1}{I_1}{t} \ustep \cdots$ none of which is an instance of
+\textsc{U-Tick}; in particular the tick $t$ is constant along a run.
+The initialisation $\cfg{S_c}{I_0}{0} \ustar \cfg{S_1}{\emptyset}{0}$ and the update after each
+tick $\cfg{S'}{I'}{t+1} \ustar \cfg{S_{t+1}}{\emptyset}{t+1}$ are runs.
+\end{definition}
 
-\begin{lemma}[Dependency relation]\label{lem:dep}
-Let $\rel_S = \{(\sigma,\sigma') \mid \sigma' \in D_S(\{\sigma\})\}$, i.e.\ $\sigma'$ is a
-direct dependent of $\sigma$.
-\begin{enumerate}
-  \item[(a)] If $\cfg{S}{I}{t} \ustep \cfg{S'}{I'}{t}$, then $\mathrm{dom}(S') = \mathrm{dom}(S)$ and $\rel_{S'} = \rel_S$.
-  \item[(b)] If $(\sigma,\sigma') \in \rel_S$ then $\sigma < \sigma'$. Hence $\sigma \notin \rel_S^{+}[\{\sigma\}]$ for every $\sigma$.
-  \item[(c)] $\rel_S[X] = D_S(X)$, $\ \dfrd_S(I) = \rel_S^{+}[I]$, and $I \cup \dfrd_S(I) = \rel_S^{*}[I]$.
-\end{enumerate}
+\begin{definition}[Reachability]\label{def:reach}
+A configuration $\cfg{S}{I}{t}$ is \emph{reachable} from a program $e_{\mathit{prog}}$ if
+$\mathrm{start}(e_{\mathit{prog}}) \step^{*} \cfg{S_c}{I_0}{u}$ by graph construction and
+$\cfg{S_c}{I_0}{0} \ustar \cfg{S}{I}{t}$ by update steps in which every \textsc{U-Tick} step
+injects an input $\varepsilon(t+1)$ accepted by the input check of Section~\ref{sec:prog}
+(declared names, payloads of the declared type, no duplicates).
+\end{definition}
+
+\noindent All stores below are stores of reachable configurations.
+
+\begin{proposition}[One node per step]\label{prop:one}
+A run step recomputes exactly one node $\sigma$, and $\sigma \in I \setminus \dfrd_S(I)$, where
+$I$ is the dirty set before the step. In particular $\sigma \in I$.
+\end{proposition}
+\begin{gfproof}
+A run step is an instance of exactly one of the rules of Definition~\ref{def:recomp}, each of
+which has a single distinguished node $\sigma$ and the premise $\sigma \in I \setminus \dfrd_S(I)$.
+\end{gfproof}
+
+\begin{proposition}[Update steps keep kinds and dependents]\label{prop:keep}
+If $\cfg{S}{I}{t} \ustep \cfg{S'}{I'}{t'}$ (including \textsc{U-Tick}), then
+$\mathrm{dom}(S') = \mathrm{dom}(S)$, and every node has the same kind and the same set of
+dependents in $S'$ as in $S$. Only the contents of nodes change.
+\end{proposition}
+\begin{gfproof}
+The rules that recompute a node change the store only by $S[\sigma \leftarrow c]$, which by
+definition replaces the contents of $\sigma$ and keeps its kind and dependents.
+\textsc{U-Tick} changes the store only by $\mathrm{clear}$ and $\mathrm{inject}$, which are
+also defined through $S[\sigma \leftarrow c]$.
+\end{gfproof}
+
+\begin{definition}[Dependency relation]\label{def:rel}
+For a store $S$, the \emph{dependency relation} is
+$\rel_S = \{(\sigma,\sigma') \mid \sigma' \in D_S(\{\sigma\})\}$, i.e.\ $\sigma'$ is a direct
+dependent of $\sigma$. For a relation $\rel$ on $\mathit{Loc}$ and a set $X$ we write
+$\rel[X] = \{\sigma' \mid \exists \sigma \in X.\ (\sigma,\sigma') \in \rel\}$, $\rel^{+}$ for
+the transitive closure and $\rel^{*}$ for the reflexive-transitive closure. Images are
+monotone in $X$ and distribute over union.
+\end{definition}
+
+\begin{proposition}[Dependency relation and $\dfrd$]\label{prop:rel}
+$\rel_S[X] = D_S(X)$, $\ \rel_S^{*}[X] = X \cup \rel_S^{+}[X]$, $\ \dfrd_S(I) = \rel_S^{+}[I]$,
+and $I \cup \dfrd_S(I) = \rel_S^{*}[I]$. If $\cfg{S}{I}{t} \ustep \cfg{S'}{I'}{t'}$, then
+$\rel_{S'} = \rel_S$.
+\end{proposition}
+\begin{gfproof}
+The equalities follow from the definitions of $D_S$, of the closures and of
+$\dfrd_S = D_S^{+}$. The last claim follows from Proposition~\ref{prop:keep}.
+\end{gfproof}
+
+\noindent By Proposition~\ref{prop:rel}, all configurations of a run share one relation. From
+now on we write $\rel$ for it, and $\dfrd(I) = \rel^{+}[I]$.
+
+\begin{lemma}[Acyclicity]\label{lem:acyc}
+If $(\sigma,\sigma') \in \rel_S$ then $\sigma < \sigma'$. Hence $\sigma \notin \rel_S^{+}[\{\sigma\}]$
+for every $\sigma$.
 \end{lemma}
 \begin{gfproof}
-(a) Every update rule changes the store only by $S[\sigma \leftarrow c]$, which replaces the
-contents of $\sigma$ and keeps its kind and its dependents.
-(b) The only operation that adds a dependent is $\mathrm{reg}(\sigma,P,S)$ in the construction rules,
+The only operation that adds a dependent is $\mathrm{reg}(\sigma,P,S)$ in the construction rules,
 which makes the new node $\sigma$ a dependent of each parent $\sigma' \in P$; (Init) creates sources
 without dependents. In these rules $\sigma$ is fresh, so $\sigma$ is greater than every location in
-$\mathrm{dom}(S)$, in particular greater than its parents. By (a), no later step adds a dependent.
-So every edge $(\sigma',\sigma)$ of $\rel_S$ goes from a smaller to a larger location, and a path
-$\sigma\,\rel_S^{+}\,\sigma$ would give $\sigma < \sigma$.
-(c) These are the definitions of $D_S$ and $\dfrd_S = D_S^{+}$.
+$\mathrm{dom}(S)$, in particular greater than its parents. By Proposition~\ref{prop:keep}, no
+update step adds a dependent. So every edge $(\sigma',\sigma)$ of $\rel_S$ goes from a smaller to a
+larger location, and a path $\sigma\,\rel_S^{+}\,\sigma$ would give $\sigma < \sigma$.
 \end{gfproof}
 
-\noindent By Lemma~\ref{lem:dep}(a), all configurations of a run share one relation. From now on
-we write $\rel$ for it, and $\dfrd(I) = \rel^{+}[I]$.
-
-\begin{lemma}[Recomputed nodes are fireable]\label{lem:fire}
-If a step $\cfg{S}{I}{t} \ustep \cfg{S'}{I'}{t}$ recomputes $\sigma$, then
-$\sigma \in I \setminus \dfrd(I)$. In particular $\sigma \in I$.
-\end{lemma}
-\begin{gfproof}
-Every rule that recomputes a node has the premise $\sigma \in I \setminus \dfrd_S(I)$.
-\end{gfproof}
-
-\begin{lemma}[Shape of the dirty set]\label{lem:shape}
+\begin{proposition}[Shape of the dirty set]\label{prop:shape}
 If a step $\cfg{S}{I}{t} \ustep \cfg{S'}{I'}{t}$ recomputes $\sigma$, then
 $I' = (I \setminus \{\sigma\}) \cup X$ for some $X \subseteq \rel[\{\sigma\}]$.
-\end{lemma}
+\end{proposition}
 \begin{gfproof}
 By inspection of the rules, $I' = (I \setminus \{\sigma\}) \cup X$ where $X$ is
 $A_{\mathrm{b}}(\Sigma,c_0,c)$ or $A_{\mathrm{e}}(\Sigma,o)$, with $S(\sigma) = (\_,\_,\Sigma)$.
 Each of these is either $\Sigma$ or $\emptyset$, and $\Sigma = D_S(\{\sigma\}) = \rel[\{\sigma\}]$
-by Lemma~\ref{lem:dep}(c).
+by Proposition~\ref{prop:rel}.
 \end{gfproof}
 
 \begin{lemma}[Recomputed nodes are reachable from $I$]\label{lem:reach}
@@ -70,9 +118,9 @@ If $\sigma$ is recomputed in a run starting from $\cfg{S}{I}{t}$, then $\sigma \
 \end{lemma}
 \begin{gfproof}
 Let the configurations of the run be $\cfg{S_n}{I_n}{t}$ with $I_0 = I$, and let $\sigma_n$ be the node
-recomputed by step $n$. By Lemma~\ref{lem:fire}, $\sigma_n \in I_n$, so it suffices to show
+recomputed by step $n$. By Proposition~\ref{prop:one}, $\sigma_n \in I_n$, so it suffices to show
 $I_n \subseteq \rel^{*}[I]$ for all $n$, since $\rel^{*}[I] = I \cup \dfrd(I)$ by
-Lemma~\ref{lem:dep}(c). By Lemma~\ref{lem:shape},
+Proposition~\ref{prop:rel}. By Proposition~\ref{prop:shape},
 $I_{n+1} = (I_n \setminus \{\sigma_n\}) \cup X_n$ with $X_n \subseteq \rel[\{\sigma_n\}]$.
 We argue by induction on $n$.
 \begin{itemize}
@@ -90,36 +138,38 @@ Let $\cfg{S}{I}{t} \ustep \cfg{S'}{I'}{t}$ be a step that recomputes $\sigma$.
 If $\sigma \in I' \cup \dfrd(I')$, then $\sigma \in \dfrd(I)$.
 \end{lemma}
 \begin{gfproof}
-By Lemma~\ref{lem:dep}(c), $\sigma \in \rel^{*}[I']$. By Lemma~\ref{lem:shape},
+By Proposition~\ref{prop:rel}, $\sigma \in \rel^{*}[I']$. By Proposition~\ref{prop:shape},
 $I' = (I \setminus \{\sigma\}) \cup X$ with $X \subseteq \rel[\{\sigma\}]$, so
 $\rel^{*}[I'] = \rel^{*}[I \setminus \{\sigma\}] \cup \rel^{*}[X]$.
 Moreover $\rel^{*}[X] \subseteq \rel^{*}[\rel[\{\sigma\}]] = \rel^{+}[\{\sigma\}]$, which does not
-contain $\sigma$ by Lemma~\ref{lem:dep}(b). Hence $\sigma \in \rel^{*}[I \setminus \{\sigma\}]
+contain $\sigma$ by Lemma~\ref{lem:acyc}. Hence $\sigma \in \rel^{*}[I \setminus \{\sigma\}]
 = (I \setminus \{\sigma\}) \cup \rel^{+}[I \setminus \{\sigma\}]$. Since
 $\sigma \notin I \setminus \{\sigma\}$, we get $\sigma \in \rel^{+}[I \setminus \{\sigma\}]$,
 and by monotonicity $\sigma \in \rel^{+}[I] = \dfrd(I)$.
 \end{gfproof}
 
 \begin{theorem}[Glitch-freedom]\label{thm:glitch}
-In every run $\cfg{S}{I}{t} \ustar \cfg{S'}{\emptyset}{t}$, every $\sigma \in \mathrm{dom}(S)$ is
-recomputed by at most one update step.
+In every finite run $\cfg{S}{I}{t} \ustar \cfg{S'}{I'}{t}$, every $\sigma \in \mathrm{dom}(S)$ is
+recomputed by at most one update step. In particular this holds for the runs
+$\cfg{S}{I}{t} \ustar \cfg{S'}{\emptyset}{t}$.
 \end{theorem}
 \begin{gfproof}
 Assume that $\sigma$ is recomputed twice. Let
 $\cfg{S_1}{I_1}{t} \ustep \cfg{S_1'}{I_1'}{t}$ be the first step that recomputes $\sigma$, so the
 second recomputation happens in the rest of the run
-$\cfg{S_1'}{I_1'}{t} \ustar \cfg{S'}{\emptyset}{t}$.
+$\cfg{S_1'}{I_1'}{t} \ustar \cfg{S'}{I'}{t}$.
 By Lemma~\ref{lem:reach} applied to this rest, $\sigma \in I_1' \cup \dfrd(I_1')$.
 By Lemma~\ref{lem:once} applied to the first step, $\sigma \in \dfrd(I_1)$.
-But by Lemma~\ref{lem:fire} applied to the first step, $\sigma \in I_1 \setminus \dfrd(I_1)$,
+But by Proposition~\ref{prop:one} applied to the first step, $\sigma \in I_1 \setminus \dfrd(I_1)$,
 so $\sigma \notin \dfrd(I_1)$, a contradiction.
 \end{gfproof}
 
 \begin{corollary}[Bounded stabilisation]\label{cor:bound}
-Every run takes at most $|\mathrm{dom}(S)|$ update steps.
+Every finite run from $\cfg{S}{I}{t}$ has at most $|\mathrm{dom}(S)|$ steps, and there is no
+infinite run from $\cfg{S}{I}{t}$.
 \end{corollary}
 \begin{gfproof}
-Each step recomputes exactly one node, no node is recomputed twice by the argument of
-Theorem~\ref{thm:glitch} (which applies to every finite run), and $\mathrm{dom}(S)$ is
-finite and constant by Lemma~\ref{lem:dep}(a).
+Each step recomputes exactly one node (Proposition~\ref{prop:one}), no node is recomputed twice in a finite run by
+Theorem~\ref{thm:glitch}, and $\mathrm{dom}(S)$ is finite and constant by Proposition~\ref{prop:keep}.
+An infinite run would have a finite prefix with $|\mathrm{dom}(S)|+1$ steps, which is impossible.
 \end{gfproof}

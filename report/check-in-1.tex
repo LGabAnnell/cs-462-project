@@ -140,7 +140,11 @@ Note that $ p \subseteq e $ and $ v \subseteq p $.
 v_1 \oplus v_2 &\cstep \delta(\oplus, v_1, v_2) & &\textsc{($\delta$-op)}\\
   \kw{show}\ n &\cstep \delta(\kw{show}, n) & &\textsc{($\delta$-show)}\\
 \end{align*}
-where $\delta$ is the usual interpretation of the arithmetic, comparison and string operators, and $ \delta(\kw{show}, n) $ is the decimal string of $ n $. $\kw{Int}$ is the set of integers in $[-2^{62},\,2^{62}-1]$, and $+$, $-$ and $*$ wrap modulo $2^{63}$. Integer literals outside this range are rejected by the lexer, and $\delta(\kw{show},n)$ begins with \texttt{-} when $n$ is negative. Note that there is no reduction rule for reactive built-ins, as they should be handled by graph construction rules. A core step can happen anywhere in an evaluation position, while the rest of the configuration is left untouched:
+where $\delta$ is the usual interpretation of the arithmetic, comparison and string operators, and $ \delta(\kw{show}, n) $ is the decimal string of $ n $. $\kw{Int}$ is the set of integers in $[-2^{62},\,2^{62}-1]$, and $+$, $-$ and $*$ wrap modulo $2^{63}$. Integer literals outside this range are rejected by the lexer, and $\delta(\kw{show},n)$ begins with \texttt{-} when $n$ is negative. 
+The usual context rule applies:
+\rul{(Ctx-C)}{e \cstep e'}{E[e] \cstep E[e']}
+
+Note that there is no reduction rule for reactive built-ins, as they should be handled by graph construction rules. A core step can happen anywhere in an evaluation position, while the rest of the configuration is left untouched:
 \rul{(Ctx)}{e \cstep e'}{\cfg{S}{I}{E[e]} \step \cfg{S}{I}{E[e']}}
 We write $\cstar$ for the reflexive transitive closure of $\cstep$.
 
@@ -316,9 +320,10 @@ where the initial context $ \Gamma_0 $ is given by collecting all event declarat
 \]
 
 \section{Proofs}
-We aim to prove \textit{Glitch-Freedom}: in every stabilisation run, that is $\cfg{S_c}{I_0}{0} \ustar \cfg{S_1}{\emptyset}{0}$ during initialisation and $\cfg{S'}{I'}{t+1} \ustar \cfg{S_{t+1}}{\emptyset}{t+1}$ after each tick, every $\sigma \in \mathrm{dom}(S)$ is recomputed by at most one update step. Consequently a stabilisation run takes at most $|\mathrm{dom}(S)|$ update steps. This guarantees that no intermediate inconsistent states are possible, making it possible to prove more interesting invariants. We will also use the type system to prove type soundness of the graph construction and of every subsequent update, using progress and preservation. For the update rules we will also prove \textit{productivity}, i.e. each step evaluates to a value in finite time.
+We aim to prove \textit{Glitch-Freedom}: in every stabilisation run, that is $\cfg{S_c}{I_0}{0} \ustar \cfg{S_1}{\emptyset}{0}$ during initialisation and $\cfg{S'}{I'}{t+1} \ustar \cfg{S_{t+1}}{\emptyset}{t+1}$ after each tick, every $\sigma \in \mathrm{dom}(S)$ is recomputed by at most one update step. Consequently a stabilisation run takes at most $|\mathrm{dom}(S)|$ update steps. This guarantees that no intermediate inconsistent states are possible, making it possible to prove more interesting invariants. For the update rules we will also prove \textit{productivity}, i.e. each step evaluates to a value in finite time.
 
 \input{glitch-freedom}
+\input{productivity}
 
 \section{Project progression}
 
