@@ -23,14 +23,32 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
 
+      - name: Find standalone LaTeX documents
+        id: documents
+        run: |
+          mapfile -d '' files < <(find report -type f -name '*.tex' -exec grep -lZ '^[[:space:]]*\\documentclass' {} + | sort -z)
+          if ((${#files[@]} == 0)); then
+            echo "No standalone LaTeX documents found under report/" >&2
+            exit 1
+          fi
+          {
+            echo 'tex<<EOF'
+            printf '%s\n' "${files[@]}"
+            echo 'EOF'
+            echo 'pdf<<EOF'
+            printf '%s\n' "${files[@]/%.tex/.pdf}"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Compile LaTeX
         uses: xu-cheng/latex-action@v4
         with:
-          root_file: report/check-in-1.tex
+          root_file: ${{ steps.documents.outputs.tex }}
           work_in_root_file_dir: true
 
-      - name: Upload check-in-1
+      - name: Upload compiled documents
         uses: actions/upload-artifact@v7
         with:
-          name: check-in-1-pdf
-          path: report/check-in-1.pdf
+          name: documents
+          path: ${{ steps.documents.outputs.pdf }}
+          if-no-files-found: error
