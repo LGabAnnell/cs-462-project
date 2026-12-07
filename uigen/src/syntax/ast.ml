@@ -25,7 +25,7 @@ and expression_node =
   | Literal of literal
   | Identifier of string
   | Lambda of string located * typ located * expression
-  | Builtin of string * expression list
+  | Builtin of Builtin.t * expression list
   | Apply of expression * expression
   | Let_in of string located * typ located option * expression * expression
   | If of expression * expression * expression

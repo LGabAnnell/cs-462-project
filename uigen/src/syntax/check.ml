@@ -37,10 +37,6 @@ let valid_type = function
   | Behaviour t | Event t -> plain t
   | t -> plain t
 
-let reactive = function
-  | "map" | "map2" | "mapE" | "filterE" | "mergeWith" | "fold" | "hold" | "snapshot" -> true
-  | _ -> false
-
 let check_all ?(require_ui = true) (program : Ast.program) =
   let diagnostics = ref [] in
   let count = ref 0 in
@@ -234,34 +230,42 @@ let check_all ?(require_ui = true) (program : Ast.program) =
               | _ -> expected in
             expected, i + 1) (remaining_expected, 2) rest);
           Option.map (fun t -> List t) first_t
-      | Builtin (name, args) ->
-          if in_lambda && reactive name then report ~label:"Reactive expression in function" ~kind:Reactive_in_function expression.span (name ^ " cannot appear inside a function body. Create reactive values outside functions");
-          (match name, args with
-           | "show", [x] -> ignore (infer_as x Int (arg name 1)); Some String
-           | "text", [x] -> ignore (infer_as x String (arg name 1)); Some UI
-           | ("column" | "row"), [x] -> ignore (infer_as x (List UI) (arg name 1)); Some UI
-           | "dyn", [x] -> ignore (infer_as x (Behaviour UI) (arg name 1)); Some UI
-           | "button", [label; event] ->
+      | Builtin (builtin, args) ->
+          let name = Builtin.name builtin in
+          if in_lambda && Builtin.is_reactive builtin then report ~label:"Reactive expression in function" ~kind:Reactive_in_function expression.span (name ^ " cannot appear inside a function body. Create reactive values outside functions");
+          let invalid () =
+            report ~label:"Invalid built-in application" ~kind:Invalid_builtin expression.span ("Invalid application of built-in " ^ name ^ ". Check its name and number of arguments");
+            List.iter (fun e -> ignore (infer_unknown e)) args; None
+          in
+          let unary f = match args with [a] -> f a | _ -> invalid () in
+          let binary f = match args with [a; b] -> f a b | _ -> invalid () in
+          let ternary f = match args with [a; b; c] -> f a b c | _ -> invalid () in
+          (match builtin with
+          | Builtin.Show -> unary (fun x -> ignore (infer_as x Int (arg name 1)); Some String)
+          | Builtin.Text -> unary (fun x -> ignore (infer_as x String (arg name 1)); Some UI)
+          | (Builtin.Column | Builtin.Row) -> unary (fun x -> ignore (infer_as x (List UI) (arg name 1)); Some UI)
+          | Builtin.Dyn -> unary (fun x -> ignore (infer_as x (Behaviour UI) (arg name 1)); Some UI)
+          | Builtin.Button -> binary (fun label event ->
                ignore (infer_as label String (arg name 1));
                (match event.value with
                 | Identifier n when List.mem n events -> ignore (infer_as event (Event Unit) (arg name 2))
                 | Identifier n when Hashtbl.mem first_events n -> ignore (infer_free event)
                 | _ -> report ~kind:Invalid_builtin ~label:"Expected a declared Unit event" event.span "Argument 2 of button must be the name of a declared Unit event";
                     (match event.value with Identifier _ -> () | _ -> ignore (infer_unknown event)));
-               Some UI
-           | ("map" | "mapE" | "filterE"), [f; parent] ->
+               Some UI)
+          | (Builtin.Map | Builtin.MapE | Builtin.FilterE) -> binary (fun f parent ->
                let ft = infer_free f in
                let parts = function_type (arg name 1) f ft in
                let a = Option.map fst parts in
                let b = Option.map snd parts in
-               if name = "filterE" then check_pair f.span "filterE callback result" (Some Bool) b;
-               ignore (parent_argument parent a (if name = "map" then `Behaviour else `Event) (arg name 2));
-               (match name, a, b with
-                | "map", _, Some b -> Some (Behaviour b)
-                | "mapE", _, Some b -> Some (Event b)
-                | "filterE", Some a, _ -> Some (Event a)
-                | _ -> None)
-           | ("map2" | "mergeWith"), [f; left; right] ->
+               if builtin = Builtin.FilterE then check_pair f.span "filterE callback result" (Some Bool) b;
+               ignore (parent_argument parent a (if builtin = Builtin.Map then `Behaviour else `Event) (arg name 2));
+               (match builtin, a, b with
+                | Builtin.Map, _, Some b -> Some (Behaviour b)
+                | Builtin.MapE, _, Some b -> Some (Event b)
+                | Builtin.FilterE, Some a, _ -> Some (Event a)
+                | _ -> None))
+          | (Builtin.Map2 | Builtin.MergeWith) -> ternary (fun f left right ->
                let ft = infer_free f in
                let first = function_type (arg name 1) f ft in
                let second = match first with
@@ -270,25 +274,25 @@ let check_all ?(require_ui = true) (program : Ast.program) =
                let a = Option.map fst first in
                let b = Option.map fst second in
                let c = Option.map snd second in
-               if name = "mergeWith" then (
+               if builtin = Builtin.MergeWith then (
                  check_pair f.span "mergeWith callback second parameter" a b;
                  check_pair f.span "mergeWith callback result" a c
                );
-               let kind = if name = "map2" then `Behaviour else `Event in
+               let kind = if builtin = Builtin.Map2 then `Behaviour else `Event in
                let left_payload = parent_argument left a kind (arg name 2) in
-               let right_payload = parent_argument right (if name = "mergeWith" then a else b) kind (arg name 3) in
-               if name = "mergeWith" && a = None then
+               let right_payload = parent_argument right (if builtin = Builtin.MergeWith then a else b) kind (arg name 3) in
+               if builtin = Builtin.MergeWith && a = None then
                  check_pair right.span (arg name 3 ^ " payload") left_payload right_payload;
-               (match name, a, c with
-                | "map2", _, Some c -> Some (Behaviour c)
-                | "mergeWith", Some a, _ -> Some (Event a)
-                | _ -> None)
-           | "hold", [initial; event] ->
+               (match builtin, a, c with
+                | Builtin.Map2, _, Some c -> Some (Behaviour c)
+                | Builtin.MergeWith, Some a, _ -> Some (Event a)
+                | _ -> None))
+          | Builtin.Hold -> binary (fun initial event ->
                let event_t = infer_free event in
                let payload = event_type (arg name 2) event event_t in
                ignore (argument initial payload (arg name 1));
-               Option.map (fun t -> Behaviour t) payload
-           | "fold", [initial; f; event] ->
+               Option.map (fun t -> Behaviour t) payload)
+          | Builtin.Fold -> ternary (fun initial f event ->
                let event_t = infer_free event in
                let payload = event_type (arg name 3) event event_t in
                let ft = infer_free f in
@@ -300,8 +304,8 @@ let check_all ?(require_ui = true) (program : Ast.program) =
                check_pair f.span "fold callback event parameter" payload (Option.map fst second);
                check_pair f.span "fold callback result" accumulator (Option.map snd second);
                ignore (argument initial accumulator (arg name 1));
-               Option.map (fun t -> Behaviour t) accumulator
-           | "snapshot", [f; event; behaviour] ->
+               Option.map (fun t -> Behaviour t) accumulator)
+          | Builtin.Snapshot -> ternary (fun f event behaviour ->
                let event_t = infer_free event in
                let payload = event_type (arg name 2) event event_t in
                let behaviour_t = infer_free behaviour in
@@ -313,10 +317,7 @@ let check_all ?(require_ui = true) (program : Ast.program) =
                  | None -> None in
                check_pair f.span "snapshot callback event parameter" payload (Option.map fst first);
                check_pair f.span "snapshot callback behaviour parameter" current (Option.map fst second);
-               Option.map (fun (_, t) -> Event t) second
-           | _ ->
-               report ~label:"Invalid built-in application" ~kind:Invalid_builtin expression.span ("Invalid application of built-in " ^ name ^ ". Check its name and number of arguments");
-               List.iter (fun e -> ignore (infer_unknown e)) args; None)
+               Option.map (fun (_, t) -> Event t) second))
     in
     (match expected, result with
      | Expected (t, related), Some actual when !count = before && t <> actual -> mismatch ~related expression.span context t actual

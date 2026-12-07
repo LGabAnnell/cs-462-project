@@ -1,6 +1,11 @@
 open Uigen
 open Ast
 
+let parse ?(filename = "") source =
+  match Parse.program ~filename source with
+  | Ok program -> program
+  | Error _ -> failwith ("parse: " ^ source)
+
 let id x = unlocated (Identifier x)
 let int n = unlocated (Literal (Integer n))
 let bool b = unlocated (Literal (Boolean b))
@@ -40,57 +45,57 @@ let () =
   let inc = fn "n" Int (unlocated (Binary (Add, id "n", int 1))) in
   let plus = fn "a" Int (fn "b" Int (unlocated (Binary (Add, id "a", id "b")))) in
   let ev = event "e" Int in
-  let declarations = [ev; event "click" Unit; let_ "held" (builtin "hold" [int 0; id "e"])] in
-  let one name args typ = ok name (program declarations (builtin name args)) typ in
-  one "show" [int 1] String;
-  one "text" [string "hello"] UI;
-  one "button" [string "go"; id "click"] UI;
-  one "column" [unlocated (List_literal [])] UI;
-  one "row" [unlocated (List_literal [])] UI;
-  one "dyn" [builtin "map" [fn "n" Int (builtin "text" [builtin "show" [id "n"]]); id "held"]] UI;
-  one "map" [inc; id "held"] (Behaviour Int);
-  one "map2" [plus; id "held"; id "held"] (Behaviour Int);
-  one "mapE" [inc; id "e"] (Event Int);
-  one "filterE" [fn "n" Int (unlocated (Binary (Less_than, id "n", int 3))); id "e"] (Event Int);
-  one "mergeWith" [plus; id "e"; id "e"] (Event Int);
-  one "fold" [int 0; plus; id "e"] (Behaviour Int);
-  one "hold" [int 0; id "e"] (Behaviour Int);
-  one "snapshot" [plus; id "e"; id "held"] (Event Int);
-  let ui_event = builtin "mapE" [fn "n" Int (unlocated (List_literal [builtin "text" [string "x"]])); id "e"] in
-  ok "hold empty" (program declarations (builtin "hold" [unlocated (List_literal []); ui_event])) (Behaviour (List UI));
-  ok "fold empty" (program declarations (builtin "fold" [unlocated (List_literal []); fn "xs" (List UI) (fn "n" Int (id "xs")); id "e"])) (Behaviour (List UI));
-  ok "contextual argument" (program [] (unlocated (Apply (fn "xs" (List UI) (builtin "column" [id "xs"]), unlocated (List_literal []))))) UI;
-  expect_errors "first branch has no context" (program [] (unlocated (If (bool false, unlocated (List_literal []), unlocated (List_literal [builtin "text" [string "a"]]))))) ["empty list"];
+  let declarations = [ev; event "click" Unit; let_ "held" (builtin Builtin.Hold [int 0; id "e"])] in
+  let one builtin_id args typ = ok (Builtin.name builtin_id) (program declarations (builtin builtin_id args)) typ in
+  one Builtin.Show [int 1] String;
+  one Builtin.Text [string "hello"] UI;
+  one Builtin.Button [string "go"; id "click"] UI;
+  one Builtin.Column [unlocated (List_literal [])] UI;
+  one Builtin.Row [unlocated (List_literal [])] UI;
+  one Builtin.Dyn [builtin Builtin.Map [fn "n" Int (builtin Builtin.Text [builtin Builtin.Show [id "n"]]); id "held"]] UI;
+  one Builtin.Map [inc; id "held"] (Behaviour Int);
+  one Builtin.Map2 [plus; id "held"; id "held"] (Behaviour Int);
+  one Builtin.MapE [inc; id "e"] (Event Int);
+  one Builtin.FilterE [fn "n" Int (unlocated (Binary (Less_than, id "n", int 3))); id "e"] (Event Int);
+  one Builtin.MergeWith [plus; id "e"; id "e"] (Event Int);
+  one Builtin.Fold [int 0; plus; id "e"] (Behaviour Int);
+  one Builtin.Hold [int 0; id "e"] (Behaviour Int);
+  one Builtin.Snapshot [plus; id "e"; id "held"] (Event Int);
+  let ui_event = builtin Builtin.MapE [fn "n" Int (unlocated (List_literal [builtin Builtin.Text [string "x"]])); id "e"] in
+  ok "hold empty" (program declarations (builtin Builtin.Hold [unlocated (List_literal []); ui_event])) (Behaviour (List UI));
+  ok "fold empty" (program declarations (builtin Builtin.Fold [unlocated (List_literal []); fn "xs" (List UI) (fn "n" Int (id "xs")); id "e"])) (Behaviour (List UI));
+  ok "contextual argument" (program [] (unlocated (Apply (fn "xs" (List UI) (builtin Builtin.Column [id "xs"]), unlocated (List_literal []))))) UI;
+  expect_errors "first branch has no context" (program [] (unlocated (If (bool false, unlocated (List_literal []), unlocated (List_literal [builtin Builtin.Text [string "a"]]))))) ["empty list"];
   expect_errors "multiple operands" (program [] (unlocated (Binary (Add, bool false, bool true)))) ["Left operand"; "Right operand"];
-  expect_errors "list independent items" (program [] (builtin "column" [unlocated (List_literal [int 1; bool true])])) ["List item 1"; "List item 2"];
+  expect_errors "list independent items" (program [] (builtin Builtin.Column [unlocated (List_literal [int 1; bool true])])) ["List item 1"; "List item 2"];
   expect_errors "list recovery" (program [] (unlocated (List_literal [id "missing"; int 1; bool true]))) ["unbound variable: missing"; "List item 3 expects Int"];
   expect_errors "list reactive recovery" (program [ev] (unlocated (List_literal [id "missing"; id "e"; int 1; bool true]))) ["unbound variable: missing"; "plain type"; "List item 4 expects Int"];
-  expect_errors "unknown parent kind" (program [] (builtin "map" [id "missing"; int 1])) ["unbound variable: missing"; "expects a Behaviour"];
+  expect_errors "unknown parent kind" (program [] (builtin Builtin.Map [id "missing"; int 1])) ["unbound variable: missing"; "expects a Behaviour"];
   expect_errors "unknown binding" (program [let_ "bad" (id "missing")] (unlocated (Binary (Add, id "bad", bool true)))) ["unbound variable: missing"; "Right operand"];
   expect_errors "forward event" (program [let_ "x" (id "e"); ev] (id "x")) ["event used before declaration"];
   expect_errors "rebound event" (program [ev; let_ "e" (bool true)] (id "e")) ["event name rebound"];
   expect_errors "duplicate event" (program [ev; ev] (int 1)) ["duplicate event"];
   expect_errors "duplicate invalid payload" (program [ev; event "e" UI] (id "e")) ["duplicate event"; "must have an Int"];
   expect_errors "event payload" (program [event "wrong" (List Int)] (id "wrong")) ["must have an Int"];
-  expect_errors "button alias" (program (declarations @ [let_ "alias" (id "click")]) (builtin "button" [string "go"; id "alias"])) ["declared Unit event"];
-  expect_errors "reactive lambda" (program declarations (fn "n" Int (builtin "hold" [id "n"; id "e"]))) ["cannot appear inside a function body"];
-  expect_errors "show argument" (program [] (builtin "show" [bool true])) ["Argument 1 of show"];
-  expect_errors "text argument" (program [] (builtin "text" [int 1])) ["Argument 1 of text"];
-  expect_errors "row argument" (program [] (builtin "row" [int 1])) ["Argument 1 of row"];
-  expect_errors "dyn argument" (program [] (builtin "dyn" [int 1])) ["Argument 1 of dyn"];
-  expect_errors "map callback" (program declarations (builtin "map" [int 1; id "held"])) ["expects a plain function"];
-  expect_errors "map2 second parent" (program declarations (builtin "map2" [plus; id "held"; id "e"])) ["Argument 3 of map2"];
-  expect_errors "mapE event" (program declarations (builtin "mapE" [inc; id "held"])) ["Argument 2 of mapE"];
-  expect_errors "hold seed" (program declarations (builtin "hold" [bool true; id "e"])) ["Argument 1 of hold"];
+  expect_errors "button alias" (program (declarations @ [let_ "alias" (id "click")]) (builtin Builtin.Button [string "go"; id "alias"])) ["declared Unit event"];
+  expect_errors "reactive lambda" (program declarations (fn "n" Int (builtin Builtin.Hold [id "n"; id "e"]))) ["cannot appear inside a function body"];
+  expect_errors "show argument" (program [] (builtin Builtin.Show [bool true])) ["Argument 1 of show"];
+  expect_errors "text argument" (program [] (builtin Builtin.Text [int 1])) ["Argument 1 of text"];
+  expect_errors "row argument" (program [] (builtin Builtin.Row [int 1])) ["Argument 1 of row"];
+  expect_errors "dyn argument" (program [] (builtin Builtin.Dyn [int 1])) ["Argument 1 of dyn"];
+  expect_errors "map callback" (program declarations (builtin Builtin.Map [int 1; id "held"])) ["expects a plain function"];
+  expect_errors "map2 second parent" (program declarations (builtin Builtin.Map2 [plus; id "held"; id "e"])) ["Argument 3 of map2"];
+  expect_errors "mapE event" (program declarations (builtin Builtin.MapE [inc; id "held"])) ["Argument 2 of mapE"];
+  expect_errors "hold seed" (program declarations (builtin Builtin.Hold [bool true; id "e"])) ["Argument 1 of hold"];
   expect_errors "reactive list item" (program declarations (unlocated (List_literal [id "e"; int 1]))) ["plain type"];
   expect_errors "invalid annotation recovery" (program [Let (unlocated "x", Option.map unlocated (Some (List (Event Int))), int 1)] (unlocated (Binary (Add, id "x", int 2)))) ["Invalid annotation"];
-  expect_errors "filter result" (program declarations (builtin "filterE" [inc; id "e"])) ["callback result"];
-  expect_errors "merge unknown callback incompatible events" (program (declarations @ [event "flag" Bool]) (builtin "mergeWith" [id "missing"; id "e"; id "flag"])) ["unbound variable: missing"; "Argument 3 of mergeWith payload expects Int"];
-  expect_errors "merge unknown callback compatible events" (program declarations (builtin "mergeWith" [id "missing"; id "e"; id "e"])) ["unbound variable: missing"];
-  expect_errors "merge unknown callback invalid event" (program declarations (builtin "mergeWith" [id "missing"; int 1; id "e"])) ["unbound variable: missing"; "expects an Event"];
-  expect_errors "merge callback" (program declarations (builtin "mergeWith" [fn "a" Int (fn "b" Bool (id "a")); id "e"; id "e"])) ["second parameter"];
-  expect_errors "fold seed" (program declarations (builtin "fold" [bool true; plus; id "e"])) ["Argument 1 of fold"];
-  expect_errors "snapshot callback" (program declarations (builtin "snapshot" [fn "a" Bool (fn "b" Int (id "b")); id "e"; id "held"])) ["callback event parameter"];
+  expect_errors "filter result" (program declarations (builtin Builtin.FilterE [inc; id "e"])) ["callback result"];
+  expect_errors "merge unknown callback incompatible events" (program (declarations @ [event "flag" Bool]) (builtin Builtin.MergeWith [id "missing"; id "e"; id "flag"])) ["unbound variable: missing"; "Argument 3 of mergeWith payload expects Int"];
+  expect_errors "merge unknown callback compatible events" (program declarations (builtin Builtin.MergeWith [id "missing"; id "e"; id "e"])) ["unbound variable: missing"];
+  expect_errors "merge unknown callback invalid event" (program declarations (builtin Builtin.MergeWith [id "missing"; int 1; id "e"])) ["unbound variable: missing"; "expects an Event"];
+  expect_errors "merge callback" (program declarations (builtin Builtin.MergeWith [fn "a" Int (fn "b" Bool (id "a")); id "e"; id "e"])) ["second parameter"];
+  expect_errors "fold seed" (program declarations (builtin Builtin.Fold [bool true; plus; id "e"])) ["Argument 1 of fold"];
+  expect_errors "snapshot callback" (program declarations (builtin Builtin.Snapshot [fn "a" Bool (fn "b" Int (id "b")); id "e"; id "held"])) ["callback event parameter"];
   expect_errors "annotation" (program [Let (unlocated "x", Option.map unlocated (Some Bool), int 1)] (id "x")) ["Binding x expects Bool"];
   expect_errors "equality" (program [] (unlocated (Binary (Equal, unlocated (Literal Unit_literal), int 1)))) ["Equality supports"];
   expect_errors "equality unknown left" (program [] (unlocated (Binary (Equal, id "missing", unlocated (Literal Unit_literal))))) ["unbound variable: missing"; "right operand has type Unit"];
@@ -104,7 +109,7 @@ let () =
 let () =
   let source = "let x : Bool = 1
 render x" in
-  let parsed = Parser.program Lexer.token (Lexing.from_string source) in
+  let parsed = parse source in
   match errors parsed with
   | [diagnostic] ->
       let slice span =
@@ -119,7 +124,6 @@ render x" in
   | _ -> failwith "annotation diagnostic"
 
 let () =
-  let parse source = try Parser.program Lexer.token (Lexing.from_string source) with Parsing.Parse_error -> failwith ("parse: " ^ source) in
   let slice source span =
     String.sub source span.start_pos.Lexing.pos_cnum
       (span.end_pos.Lexing.pos_cnum - span.start_pos.Lexing.pos_cnum) in
@@ -155,3 +159,24 @@ let () =
        assert (d.kind = Check.Type_mismatch && d.expected = Some Bool && d.actual = Some Int);
        assert (d.span = None && d.related = [])
    | _ -> failwith "unlocated annotation diagnostic")
+
+let () =
+  let source = "let a = 1\nlet b : Bool = 2\nrender b" in
+  let program = parse ~filename:"fallback.ui" source in
+  let slice span = String.sub source span.start_pos.Lexing.pos_cnum
+      (span.end_pos.Lexing.pos_cnum - span.start_pos.Lexing.pos_cnum) in
+  match errors program with
+  | [diagnostic] ->
+      assert (Option.map slice diagnostic.span = Some "2");
+      (match diagnostic.related with
+       | [reference] ->
+           assert (slice reference.span = "Bool");
+           assert (reference.span.start_pos.pos_fname = "fallback.ui");
+           assert (reference.span.start_pos.pos_lnum = 2)
+       | _ -> failwith "fallback annotation location")
+  | _ -> failwith "fallback diagnostic"
+
+let () =
+  expect_errors "invalid builtin arity recovery"
+    (program [] (builtin Builtin.Show [id "missing"; int 1]))
+    ["Invalid application of built-in show"; "unbound variable: missing"]

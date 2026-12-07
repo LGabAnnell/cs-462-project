@@ -1,6 +1,4 @@
 (** Values and errors produced by the basic expression evaluator. *)
-type builtin = Show | Text | Button | Column | Row | Dyn | Map | Map2 | MapE | FilterE | MergeWith | Fold | Hold | Snapshot
-
 type parent_kind = Event_parent | Behaviour_parent
 
 type value =
@@ -17,7 +15,7 @@ type error =
   | Invalid_operands of Ast.binop * value * value
   | Non_boolean_condition of value
   | Non_function_application of value
-  | Invalid_builtin_arguments of builtin * value list
+  | Invalid_builtin_arguments of Builtin.t * value list
   | Invalid_callback of value
   | Invalid_parent of parent_kind * value
 
@@ -26,7 +24,9 @@ val eval : environment -> Ast.expression -> (value, error) result
 
 (** Evaluate with a handler for saturated reactive built-ins. *)
 val eval_with_builtins :
-  (builtin -> value list -> (value, error) result) ->
+  (Builtin.t -> value list -> (value, error) result) ->
   environment -> Ast.expression -> (value, error) result
 
-val apply_with_builtins : (builtin -> value list -> (value, error) result) -> value -> value list -> (value, error) result
+val apply_with_builtins : (Builtin.t -> value list -> (value, error) result) -> value -> value list -> (value, error) result
+
+val pure_builtin : Builtin.t -> value list -> (value, error) result

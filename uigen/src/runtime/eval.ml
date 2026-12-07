@@ -1,7 +1,5 @@
 open Ast
 
-type builtin = Show | Text | Button | Column | Row | Dyn | Map | Map2 | MapE | FilterE | MergeWith | Fold | Hold | Snapshot
-
 type parent_kind = Event_parent | Behaviour_parent
 
 type value =
@@ -18,9 +16,30 @@ type error =
   | Invalid_operands of Ast.binop * value * value
   | Non_boolean_condition of value
   | Non_function_application of value
-  | Invalid_builtin_arguments of builtin * value list
+  | Invalid_builtin_arguments of Builtin.t * value list
   | Invalid_callback of value
   | Invalid_parent of parent_kind * value
+
+let pure_builtin builtin args =
+  let invalid () = Error (Invalid_builtin_arguments (builtin,args)) in
+  let ui_list values =
+    let rec loop = function
+      | [] -> Some []
+      | VUI ui :: rest -> Option.map (fun xs -> ui::xs) (loop rest)
+      | _ -> None
+    in loop values
+  in
+  match builtin,args with
+  | Builtin.Show, [VInt n] -> Ok (VString (string_of_int n))
+  | Builtin.Text, [VString s] -> Ok (VUI (UIText s))
+  | Builtin.Button, [VString s; VNode id] -> Ok (VUI (UIButton (s,id)))
+  | Builtin.Dyn, [VNode id] -> Ok (VUI (UIDyn id))
+  | (Builtin.Row | Builtin.Column), [VList values] ->
+      (match ui_list values with
+       | Some values -> Ok (VUI (if builtin = Builtin.Row then UIRow values else UIColumn values))
+       | None -> invalid ())
+  | (Builtin.Show | Builtin.Text | Builtin.Button | Builtin.Column | Builtin.Row | Builtin.Dyn | Builtin.Map | Builtin.Map2 | Builtin.MapE | Builtin.FilterE | Builtin.MergeWith | Builtin.Fold | Builtin.Hold | Builtin.Snapshot), _ -> invalid ()
+
 
 let lookup environment name =
   match List.assoc_opt name environment with
@@ -39,13 +58,6 @@ let eval_binary op left right =
   | Equal, VString x, VString y -> Ok (VBool (x = y))
   | _ -> Error (Invalid_operands (op, left, right))
 
-let builtin_of_name = function
-  | "show" -> Show | "text" -> Text | "button" -> Button | "column" -> Column
-  | "row" -> Row | "dyn" -> Dyn | "map" -> Map | "map2" -> Map2
-  | "mapE" -> MapE | "filterE" -> FilterE | "mergeWith" -> MergeWith
-  | "fold" -> Fold | "hold" -> Hold | "snapshot" -> Snapshot
-  | name -> invalid_arg ("unknown builtin: " ^ name)
-
 let rec eval_with_builtins apply_builtin environment expression =
   let eval = eval_with_builtins apply_builtin in
   match expression.value with
@@ -54,9 +66,9 @@ let rec eval_with_builtins apply_builtin environment expression =
   | Literal (String_literal s) -> Ok (VString s)
   | Literal Unit_literal -> Ok VUnit
   | Identifier name -> lookup environment name
-  | Builtin (name, expressions) ->
+  | Builtin (builtin, expressions) ->
       let rec arguments values = function
-        | [] -> apply_builtin (builtin_of_name name) (List.rev values)
+        | [] -> apply_builtin builtin (List.rev values)
         | expression :: rest ->
             match eval environment expression with
             | Error _ as error -> error
