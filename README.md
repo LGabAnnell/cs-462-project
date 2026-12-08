@@ -28,6 +28,6 @@ $ dune build
 Run (example with a program):
 
 ```bash
-cd uigen
+$ cd uigen
 $ dune exec uigen -- tests/programs/functions.ui
 ```
