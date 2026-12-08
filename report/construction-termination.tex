@@ -1,0 +1,15 @@
+\providecommand{\rel}{\mathcal{R}}
+\ifcsname lemma\endcsname\else\newtheorem{lemma}{Lemma}\fi
+\ifcsname theorem\endcsname\else\newtheorem{theorem}{Theorem}\fi
+\ifcsname definition\endcsname\else\newtheorem{definition}{Definition}\fi
+\ifcsname proposition\endcsname\else\newtheorem{proposition}{Proposition}\fi
+\ifcsname corelemma\endcsname\else
+\newtheorem{corelemma}{Lemma}\renewcommand{\thecorelemma}{C\arabic{corelemma}}\fi
+\ifcsname gfproof\endcsname\else
+\newenvironment{gfproof}{\par\noindent\textit{Proof.}\ }{\hfill$\square$\par\medskip}\fi
+\providecommand{\halts}{\mathord{\Downarrow}}
+
+
+\begin{theorem}[Construction termination]\label{thm:}
+	Let $e_{prog}$ be a well-typed program, such that \(\varnothing;\Gamma_0\vdash e_{\mathrm{prog}}:\mathrm{UI}\). Every maximal construction run from $start(e_{prog})$ is finite and ends in a configuration $\cfg{S_c}{I_0}{u}$, where $u$ is a UI value.
+\end{theorem}
