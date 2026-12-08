@@ -4,7 +4,9 @@ This project aims to define the specifications and show a sample implementation 
 
 ## Specification 
 
-The specification can be found in [./proposal](./proposal). Note that if you are building with TexStudio, you will need to change the bibliography backend to `Biber`.
+The specification can be found in [./report](./report). Note that if you are building with TexStudio, you will need to change the bibliography backend to `Biber`.
+
+To build with pdflatex, you can use [./report/build.sh](./report/build.sh)
 
 ## Implementation
 
@@ -12,7 +14,7 @@ The (currently partial) implementation can be found in [uigen](./uigen).
 
 1. The parser and evaluator are implemented as a library under [uigen/src](./uigen/src).
 2. Under [uigen/bin](./uigen/bin) there is a caller program that uses the library and can run programs.
-3. For a few examples of the language itself, see [uigen/src/tests/programs](./uigen/src/tests/programs).
+3. For a few examples of the language itself, see [uigen/tests/programs](./uigen/tests/programs) and [uigen/examples](./uigen/examples).
 
 ## Build and run
 
