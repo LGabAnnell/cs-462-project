@@ -58,7 +58,7 @@ Let $v$ be a closed value with $\Sigma;\emptyset \vdash v : \tau$.
 If $\tau = \kw{Int}$ then $v = n$; if $\tau = \kw{Bool}$ then $v \in \{\kw{true},\kw{false}\}$;
 if $\tau = \kw{String}$ then $v$ is a string literal $s$; if $\tau = \kw{Unit}$ then $v = ()$;
 if $\tau = A \to B$ then $v = \lambda(x{:}A).\,p$ with $\Sigma;x{:}A \vdash p : B$;
-if $\tau = \kw{List}\ A$ then $v = [v_1;\dots;v_n]$ with $n \ge 1$ and $\Sigma;\emptyset \vdash v_i : A$;
+if $\tau = \kw{List}\ A$ then $v = [v_1;\dots;v_n]$ with $n \ge 0$ and $\Sigma;\emptyset \vdash v_i : A$;
 if $\tau = \kw{UI}$ then $v$ is a UI value $u$;
 if $\tau$ is $\kw{Behaviour}\ A$ or $\kw{Event}\ A$ then $v = \sigma$ with $\Sigma(\sigma) = \tau$.
 \end{corelemma}
