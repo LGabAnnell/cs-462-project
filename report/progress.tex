@@ -20,7 +20,7 @@
 \maketitle
 
 \medskip
-\noindent\textbf{Vision.} The project consists of designing a functional language based on simply-typed lambda calculus for generating reactive UI. We aim to build an interpreter that outputs HTML given an initial program that can include reactive values. After the first run, the interpreter awaits for the user to input an event, and the output is changed accordingly. We wish to prove that our semantics don't generate inconsistent states (glitch-freedom), that every update finishes in a finite number of steps (productivity) and that progress and preservation hold for the graph construction and for updates.
+\noindent\textbf{Vision.} The project consists of designing a functional language based on simply-typed lambda calculus for generating reactive UI. We aim to build an interpreter that outputs HTML given an initial program that can include reactive values. After the first run, the interpreter awaits for the user to input an event, and the output is changed accordingly. We wish to prove that our semantics don't recompute the same node more than once (glitch-freedom), that every update finishes in a finite number of steps (productivity) and that the same holds for construction.
 
 \medskip
 \noindent\textbf{Summary of progress.} Since the second check-in we have more or less completed the project. We have 
@@ -52,13 +52,13 @@
 \noindent\textbf{Productivity analysis.} For this check-in we have provided the proofs for \textit{glitch-freedom} and \textit{productivity}, and we have implemented type-checking and a runtime for the language.
 
 \medskip
-\noindent\textbf{Self-assessment.} Our grade for this phase would be satisfactory-good, as we were able to produce almost all proofs (missing \textit{type soundness}) and a full implementation of the language.
+\noindent\textbf{Self-assessment.} Our grade for this phase would be satisfactory-good, as we were able to produce almost all proofs (missing \textit{progress} for construction) and a full implementation of the language.
 
 \medskip
 \noindent\textbf{Goals for the next phase.}
 \begin{itemize}
 \item Satisfactory: complete the implementation of the interpreter and prove glitch-freedom
-\item Good: in addition, prove type soundness and productivity
+\item Good: in addition, prove termination of construction rules.
 \item Excellent: do all of the above and find other interesting properties to prove, or add the possibility to add/remove nodes of the graph in a reactive manner (define semantics and redo proofs).
 \end{itemize}
 
