@@ -15,9 +15,22 @@
 \end{theorem}
 	
 	\begin{gfproof}
-			By \hyperref[lem:inv]{(I1)} and \hyperref[lem:inv]{(I2)}, after \hyperref[sec:prog]{(Init)}, we immediately get that the program expression is closed and has type UI under $\Sigma_0$, and the initial store and dirty set satisfy \hyperref[def:wf]{(W1)}.
-		
-		As per  Lemma\hyperref[lem:fund]{C10}, we proceed by induction on the expression using the substitution function $\gamma$. As we step, by \hyperref[lem:inv]{(I1)} and \hyperref[lem:inv]{(I2)}, the type of the expression is preserved and the store $\Sigma$ is extended.
+			By \hyperref[lem:inv]{(I1)} and \hyperref[lem:inv]{(I2)}, after
+			\hyperref[sec:prog]{(Init)}, we get that the program expression is closed
+			and has type $\mathrm{UI}$ under $\Sigma_0$, and the initial store and
+			dirty set satisfy \hyperref[def:wf]{(W1)}.
+			
+			As in Lemma~\hyperref[lem:fund]{C10}, we proceed by induction on the
+			expression using a closing value substitution $\gamma$, and we prove the
+			following stronger claim: for any typed expression $e$, any appropriately
+			typed closing value substitution $\gamma$, and any finite starting store
+			and dirty set satisfying (W1) under $\Sigma$, every maximal construction
+			run of $\gamma(e)$ is finite and ends at a value of the same type as $e$
+			under some $\Sigma' \supseteq \Sigma$. The final store and dirty set
+			satisfy (W1) under $\Sigma'$. Applying the claim after (Init) with the
+			empty substitution gives the theorem, since the program expression is
+			already closed and every value of type $\mathrm{UI}$ is a UI value by
+			Lemma~\ref{lem:canon}.
 		
 		\begin{itemize}
 			\item $p$ (node-free): $\gamma(p)$ is closed, well typed and node-free by
