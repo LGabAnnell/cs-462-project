@@ -13,3 +13,64 @@
 \begin{theorem}[Construction termination]\label{thm:}
 	Let $e_{prog}$ be a well-typed program, such that \(\varnothing;\Gamma_0\vdash e_{\mathrm{prog}}:\mathrm{UI}\). Every maximal construction run from $start(e_{prog})$ is finite and ends in a configuration $\cfg{S_c}{I_0}{u}$, where $u$ is a UI value.
 \end{theorem}
+	
+	\begin{gfproof}
+			By \hyperref[lem:inv]{(I1)} and \hyperref[lem:inv]{(I2)}, after \hyperref[sec:prog]{(Init)}, we immediately get that the program expression is closed and has type UI under $\Sigma_0$, and the initial store and dirty set satisfy \hyperref[def:wf]{(W1)}.
+		
+		As per  Lemma\hyperref[lem:fund]{C10}, we proceed by induction on the expression using the substitution function $\gamma$. As we step, by \hyperref[lem:inv]{(I1)} and \hyperref[lem:inv]{(I2)}, the type of the expression is preserved and the store $\Sigma$ is extended.
+		
+		\begin{itemize}
+			\item $p$ (node-free): $\gamma(p)$ is closed, well typed and node-free by
+			Lemmas~\ref{lem:subst} and~\ref{lem:nodefree}. Lemma~\ref{lem:term} gives
+			a finite core reduction to a typed value. Every intermediate term is node-free
+			by Lemma~\ref{lem:nodefree}(c), so only core steps apply. By
+			Lemma~\ref{lem:det}, every maximal run follows this reduction.
+			
+			\item $(\kw{let}\ x = e_1\ \kw{in}\ e_2)$: by induction on $e_1$, $\gamma(e_1)$
+			evaluates to a value $v_1$ in a store with typing $\Sigma_1 \supseteq \Sigma$.
+			By Lemma~\ref{lem:weak}(b), $e_2$ and the values in $\gamma$ retain their
+			types under $\Sigma_1$. Thus $\gamma' = \gamma_{-x}[x \mapsto v_1]$ is a
+			closing substitution for $e_2$. \textsc{Let} gives
+			$\gamma_{-x}(e_2)[v_1/x] = \gamma'(e_2)$, which terminates by induction
+			on $e_2$. The annotated case is the same with \textsc{Let-Ann}.
+			
+			\item $(e_1\ e_2)$: by induction, $e_1$ and $e_2$ under $\gamma$ evaluate
+			from left to right to $v_1 : A \to B$ and $v_2 : A$, using
+			Lemma~\ref{lem:weak}(b) after each store extension. By Lemma~\ref{lem:canon},
+			$v_1 = \lambda(x{:}A).\,p$, so $(\beta_v)$ gives $p[v_2/x]$. This term
+			is closed and has type $B$ by Lemma~\ref{lem:subst}. The body $p$ is
+			node-free by the grammar, so $p[v_2/x]$ is node-free by
+			Lemma~\ref{lem:nodefree}(a,b). The node-free case applies.
+			
+			\item $(\kw{if}\ e_c\ \kw{then}\ e_1\ \kw{else}\ e_2)$: by induction,
+			$\gamma(e_c)$ evaluates to $v : \kw{Bool}$. By Lemma~\ref{lem:canon},
+			$v \in \{\kw{true},\kw{false}\}$, so \textsc{If-T} or \textsc{If-F}
+			selects a branch. Its typing and the typings of the values in $\gamma$
+			hold in the extended store typing by Lemma~\ref{lem:weak}(b).
+			The selected branch therefore terminates by induction.
+			
+			\item $[e_1;\dots;e_n]$: by induction, the elements evaluate from left
+			to right to values $v_1,\dots,v_n$, using Lemma~\ref{lem:weak}(b)
+			after each store extension. The resulting list $[v_1;\dots;v_n]$ is a value.
+			
+			\item $(e_1 \oplus e_2)$, $(\kw{show}\ e_1)$: evaluate the operands as
+			in the list case. By Lemma~\ref{lem:delta}, $(\delta\text{-op})$ or
+			$(\delta\text{-show})$ gives a typed value in one step.
+			
+			\item $(b\ e_1 \cdots e_n)$ with
+			$b \in \{\kw{text},\kw{button},\kw{column},\kw{row},\kw{dyn}\}$:
+			evaluate the arguments as in the list case. By Lemma~\ref{lem:canon},
+			the resulting values have the shapes required by $b$, so the expression
+			is a UI value.
+			
+			\item $(b_{\mathrm{react}}\ e_1 \cdots e_n)$: evaluate the arguments as
+			in the list case. By Lemma~\ref{lem:canon}, each parent is a location of
+			the required type and each function argument is a $\lambda$. By (W1)(a),
+			the parents belong to the current store. The construction rule for
+			$b_{\mathrm{react}}$ applies and returns a fresh location $\sigma$ in
+			one step. Extend the current store typing with $\sigma \mapsto \tau$,
+			where $\tau$ is the type of the application. Then $\sigma : \tau$ by
+			\textsc{T-Loc}, and (W1) holds by the reactive-step argument in (I2)
+			for every choice of fresh $\sigma$.
+		\end{itemize}
+	\end{gfproof}
