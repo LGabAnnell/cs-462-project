@@ -122,8 +122,8 @@ Note that built-ins are not values. The names are reserved words. Each has a fix
 \subsubsection*{Expression Syntax}
 The body of a $\lambda$ is a \emph{node-free} expression $p$: it contains no application of a reactive built-in, at any depth, including inside nested $\lambda$s. It may still mention event and behaviour variables, which it can pass to $\kw{button}$ and $\kw{dyn}$, but it can neither create graph nodes nor inspect the contents of an event or behaviour.
 \begin{align*}
-  p &::= v \mid x \mid p\ p \mid \kw{if}\ p\ \kw{then}\ p\ \kw{else}\ p \mid \kw{let}\ x = p\ \kw{in}\ p \mid \kw{let}\ x{:}T = p\ \kw{in}\ p \mid p \oplus p \mid [p;\dots;p] \mid \kw{show}\ p \mid b_{\mathrm{pure}\setminus\kw{show}}\ p\cdots p \\
-  v &::= n \mid \kw{true} \mid \kw{false} \mid s \mid () \mid [v;\dots;v] \mid u \mid \sigma \mid \lambda(x{:}T).p \\
+  p &::= v \mid x \mid p\ p \mid \kw{if}\ p\ \kw{then}\ p\ \kw{else}\ p \mid \kw{let}\ x = p\ \kw{in}\ p \mid \kw{let}\ x{:}T = p\ \kw{in}\ p \mid p \oplus p \mid [p;\dots;p] \mid \kw{show}\ p \\
+  v &::= n \mid \kw{true} \mid \kw{false} \mid s \mid () \mid [v;\dots;v] \mid u \mid \sigma \mid \lambda(x{:}T).p \mid b_{\mathrm{pure}\setminus\kw{show}}\ p\cdots p \\
 u &::= \kw{text}\ s \mid \kw{button}\ s\ \sigma \mid \kw{column}\ [u;\dots;u] \mid \kw{row}\ [u;\dots;u] \mid \kw{dyn}\ \sigma\\
 e &::= p \mid e\ e \mid \kw{if}\ e\ \kw{then}\ e\ \kw{else}\ e \mid \kw{let}\ x = e\ \kw{in}\ e\\
   &\phantom{::=}\ \mid \kw{let}\ x{:}T = e\ \kw{in}\ e \mid e \oplus e \mid [e;\dots;e] \mid b_{\mathrm{pure}}\ e\cdots e \mid b_{\mathrm{react}}\ e\cdots e\\
@@ -158,7 +158,7 @@ This extention to the core $ \lambda $-calculus constructs the dataflow graph wh
 
 \subsubsection*{Construction Rules}
 Configurations are $\cfg{S}{I}{e}$, and the core rules above are lifted to them by (Ctx). In each rule below $\sigma \notin \mathrm{dom}(S)$ is fresh, so every node's parents have strictly smaller locations than the node itself. This makes the graph acyclic by construction. Declarations are sequential, so a node can only refer to earlier ones. In the rules below, when a callback $f$ or an initial value $z$ is used, it must already
-be a value before the rule applies..
+be a value before the rule applies.
 
 \rul{(Map)}{S' = \mathrm{reg}(\sigma,\{\sigma_1\},\ S[\sigma \mapsto (\bot,(\kw{map}\ f\ \sigma_1),\emptyset)])}
 {\cfg{S}{I}{E[\kw{map}\ f\ \sigma_1]} \step \cfg{S'}{I \cup \{\sigma\}}{E[\sigma]}}
