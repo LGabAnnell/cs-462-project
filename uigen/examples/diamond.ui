@@ -1,0 +1,21 @@
+event increment : Unit
+
+let one = fn (u : Unit) -> 1
+let add = fn (a : Int) -> fn (b : Int) -> a + b
+let increments = mapE one increment
+let count = fold 0 add increments
+
+let double = fn (n : Int) -> n * 2
+let doublePlusOne = fn (n : Int) -> n * 2 + 1
+let left = map double count
+let right = map doublePlusOne count
+
+let label = fn (a : Int) -> fn (b : Int) ->
+  let leftValue = show a in
+  let rightValue = show b in
+  let difference = show (b - a) in
+  let status = if b - a == 1 then "consistent" else "GLITCH" in
+  text ("Left: " ^ leftValue ^ ", right: " ^ rightValue ^ ", difference: " ^ difference ^ " — " ^ status)
+let display = map2 label left right
+
+render column [button "+" increment; dyn display]

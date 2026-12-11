@@ -1,7 +1,6 @@
 (include_subdirs no)
 
 (copy_files ../bin/html.ml)
-(copy_files ../examples/counter.ui)
 
 (executable
  (name browser)
@@ -17,5 +16,5 @@
 
 (alias
  (name browser)
- (deps browser.bc.wasm.js index.html app.js counter.ui)
+ (deps browser.bc.wasm.js index.html app.js)
  (enabled_if (= %{profile} browser)))

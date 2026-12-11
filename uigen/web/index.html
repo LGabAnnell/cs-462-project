@@ -11,6 +11,7 @@ button, input, select { font: inherit; padding: .35rem .6rem; }
 button { cursor: pointer; }
 .row { display: flex; gap: .5rem; align-items: center; }
 .column { display: flex; flex-direction: column; gap: .5rem; }
+.examples { flex-wrap: wrap; margin-bottom: .5rem; }
 #preview { border: 1px solid #c5cbd4; padding: 1rem; min-height: 5rem; }
 #error { color: #a32626; white-space: pre-wrap; }
 .event { display: flex; gap: .5rem; align-items: center; margin: .5rem 0; }
@@ -25,6 +26,107 @@ button { cursor: pointer; }
 </head>
 <body>
 <h1>UIgen</h1>
+<div class="row examples" role="group" aria-labelledby="examples-label">
+<span id="examples-label">Examples</span>
+<button type="button" data-example="example-counter">Counter</button>
+<button type="button" data-example="example-diamond">Diamond</button>
+<button type="button" data-example="example-increment">Increment</button>
+<button type="button" data-example="example-increment-with-hold">Increment with hold</button>
+<button type="button" data-example="example-snapshot">Snapshot</button>
+<button type="button" data-example="example-temperature">Temperature</button>
+</div>
+<textarea id="example-counter" hidden>event increment : Unit
+event decrement : Unit
+let up = fn (u : Unit) -> 1
+let down = fn (u : Unit) -> 0 - 1
+let add = fn (a : Int) -> fn (b : Int) -> a + b
+let plus = mapE up increment
+let minus = mapE down decrement
+let changes = mergeWith add plus minus
+let count = fold 0 add changes
+let label = fn (n : Int) -> text let s = show n in s
+let display = map label count
+render column [row [button "+" increment; button "-" decrement]; dyn display]
+</textarea>
+<textarea id="example-diamond" hidden>event increment : Unit
+
+let one = fn (u : Unit) -> 1
+let add = fn (a : Int) -> fn (b : Int) -> a + b
+let increments = mapE one increment
+let count = fold 0 add increments
+
+let double = fn (n : Int) -> n * 2
+let doublePlusOne = fn (n : Int) -> n * 2 + 1
+let left = map double count
+let right = map doublePlusOne count
+
+let label = fn (a : Int) -> fn (b : Int) ->
+  let leftValue = show a in
+  let rightValue = show b in
+  let difference = show (b - a) in
+  let status = if b - a == 1 then "consistent" else "GLITCH" in
+  text ("Left: " ^ leftValue ^ ", right: " ^ rightValue ^ ", difference: " ^ difference ^ " — " ^ status)
+let display = map2 label left right
+
+render column [button "+" increment; dyn display]
+</textarea>
+<textarea id="example-increment" hidden>event increment : Unit
+
+let up = fn (u : Unit) -> 1
+let plus = mapE up increment
+
+let add = fn (a : Int) -> fn (b : Int) -> a + b
+let count = fold 0 add plus&#32;
+let label = fn (n : Int) -> text (
+  "Click count: " ^ let s = show n in s
+)
+
+let display = map label count
+
+render column [row [button "+" increment]; dyn display]
+
+
+
+
+</textarea>
+<textarea id="example-increment-with-hold" hidden>event increment : Unit
+
+let up = fn (u : Unit) -> 1
+let add = fn (a : Int) -> fn (b : Int) -> a + b
+
+let plus = mapE up increment
+
+let lastIncrement = hold 0 plus
+
+let count = fold 0 add plus&#32;
+let labelCount = fn (n : Int) -> text ("Direct: " ^ let s = show n in s)
+let label2 = fn (n : Int) -> text ("with hold " ^ let s = show n in s)
+
+let display = map labelCount count
+let lastIncrementDisplay = map label2 lastIncrement
+
+render column [row [button "+" increment]; dyn display; dyn lastIncrementDisplay]
+</textarea>
+<textarea id="example-snapshot" hidden>event reading : Int
+event capture : Unit
+let current = hold 0 reading
+let sample = fn (u : Unit) -> fn (n : Int) -> n
+let captured = snapshot sample capture current
+let saved = hold 0 captured
+let label = fn (n : Int) -> text let s = show n in s
+let display = map label saved
+render column [button "Capture" capture; dyn display]
+</textarea>
+<textarea id="example-temperature" hidden>event reading : Int
+let isValid = fn (n : Int) -> 0 - 50 &lt; n
+let valid = filterE isValid reading
+let current = hold 20 valid
+let scale = fn (n : Int) -> n * 9 + 160
+let fahrenheit = map scale current
+let label = fn (c : Int) -> fn (f : Int) -> text let cs = show c in let fs = show f in cs ^ " C, 5 x F: " ^ fs
+let display = map2 label current fahrenheit
+render column [text "Temperature"; dyn display]
+</textarea>
 <label for="source">Program</label>
 <textarea id="source" spellcheck="false"></textarea>
 <div class="row"><button id="run" type="button">Run program</button><label>Open .ui file <input id="file" type="file" accept=".ui,text/plain"></label></div>

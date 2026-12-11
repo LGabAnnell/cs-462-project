@@ -13,11 +13,11 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory _build/browser/default/
 ```
 
 Open <http://127.0.0.1:8000/> in a recent browser with WebAssembly GC support.
-The counter starts automatically. Click **+** or **-** to change it. Open
-another `.ui` file such as `examples/temperature.ui`, or edit the source and
-select **Run program**. The page provides input controls for events that take
-a payload. Each event button click or form submission runs one tick of the
-interpreter.
+The counter starts automatically. Click **+** or **-** to change it. Choose a
+built-in example under **Examples**, open a local `.ui` file, or edit the source
+and select **Run program**. The page provides input controls for events that
+take a payload. Each event button click or form submission runs one tick of
+the interpreter.
 
 The **Reactive graph** panel shows dependencies and current node values.
 Highlighted event nodes show which events occurred on the displayed tick.

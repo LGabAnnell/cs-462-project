@@ -168,16 +168,23 @@ document.getElementById('file').addEventListener('change', async event => {
   }
 });
 
-window.uigenReady = async () => {
-  try {
-    const response = await fetch('counter.ui');
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const counter = await response.text();
-    if (!source.value) {
-      source.value = counter;
+let pendingExample = false;
+for (const button of document.querySelectorAll('button[data-example]')) {
+  button.addEventListener('click', () => {
+    source.value = document.getElementById(button.dataset.example).value;
+    if (window.uigen) {
       document.getElementById('run').click();
+    } else {
+      pendingExample = true;
     }
-  } catch (reason) {
-    error.textContent = `Could not load counter: ${reason.message}`;
+  });
+}
+
+window.uigenReady = () => {
+  if (!source.value) {
+    source.value = document.getElementById('example-counter').value;
+    document.getElementById('run').click();
+  } else if (pendingExample) {
+    document.getElementById('run').click();
   }
 };
