@@ -1,0 +1,17 @@
+event increment : Unit
+
+let up = fn (u : Unit) -> 1
+let add = fn (a : Int) -> fn (b : Int) -> a + b
+
+let plus = mapE up increment
+
+let lastIncrement = hold 0 plus
+
+let count = fold 0 add plus 
+let labelCount = fn (n : Int) -> text ("Direct: " ^ let s = show n in s)
+let label2 = fn (n : Int) -> text ("with hold " ^ let s = show n in s)
+
+let display = map labelCount count
+let lastIncrementDisplay = map label2 lastIncrement
+
+render column [row [button "+" increment]; dyn display; dyn lastIncrementDisplay]
