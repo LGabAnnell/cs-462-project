@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UIgen</title>
+<style>
+body { font: 16px system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; color: #242a35; }
+textarea { box-sizing: border-box; width: 100%; min-height: 20rem; font: 14px monospace; }
+button, input, select { font: inherit; padding: .35rem .6rem; }
+button { cursor: pointer; }
+.row { display: flex; gap: .5rem; align-items: center; }
+.column { display: flex; flex-direction: column; gap: .5rem; }
+#preview { border: 1px solid #c5cbd4; padding: 1rem; min-height: 5rem; }
+#error { color: #a32626; white-space: pre-wrap; }
+.event { display: flex; gap: .5rem; align-items: center; margin: .5rem 0; }
+#graph-scroll { overflow: auto; border: 1px solid #c5cbd4; }
+#graph-area { position: relative; min-height: 5rem; }
+#graph-area canvas { position: absolute; inset: 0; pointer-events: none; }
+.graph-node { box-sizing: border-box; position: absolute; width: 190px; height: 100px; padding: .6rem; border: 1px solid #9ea8b6; border-radius: .35rem; background: white; overflow: auto; overflow-wrap: anywhere; }
+.graph-node.active { border: 2px solid #217047; background: #e8f7ed; }
+.graph-node strong, .graph-node span { display: block; }
+.graph-node .status { font-size: .8rem; color: #245b40; }
+</style>
+</head>
+<body>
+<h1>UIgen</h1>
+<label for="source">Program</label>
+<textarea id="source" spellcheck="false"></textarea>
+<div class="row"><button id="run" type="button">Run program</button><label>Open .ui file <input id="file" type="file" accept=".ui,text/plain"></label></div>
+<p id="error" role="alert"></p>
+<h2>Preview</h2>
+<div id="preview"></div>
+<div id="events"></div>
+<section aria-labelledby="graph-heading">
+<h2 id="graph-heading">Reactive graph</h2>
+<p id="graph-tick"></p>
+<div id="graph-scroll"><div id="graph-area"></div></div>
+</section>
+<script src="app.js"></script>
+<script src="browser.bc.wasm.js"></script>
+</body>
+</html>

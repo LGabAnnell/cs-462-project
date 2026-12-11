@@ -12,7 +12,7 @@ type typ =
   | Event of typ
   | Arrow of typ * typ
 
-type literal = Integer of int | Boolean of bool | String_literal of string | Unit_literal
+type literal = Integer of int64 | Boolean of bool | String_literal of string | Unit_literal
 
 type binop = Add | Subtract | Multiply | Equal | Less_than | Concat
 

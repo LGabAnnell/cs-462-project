@@ -2,7 +2,7 @@
 type parent_kind = Event_parent | Behaviour_parent
 
 type value =
-  | VInt of int | VBool of bool | VString of string | VUnit
+  | VInt of int64 | VBool of bool | VString of string | VUnit
   | VClosure of string * Ast.expression * environment
   | VList of value list
   | VUI of ui

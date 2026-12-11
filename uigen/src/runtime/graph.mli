@@ -30,6 +30,7 @@ val find_node : t -> node_id -> node option
 val sources : t -> source list
 val find_source : t -> string -> source option
 val is_event : node_kind -> bool
+val parents : node_kind -> node_id list
 val empty : t
 (* IDs must be nonnegative and increase with each insertion. Parents must
    already exist and have lower IDs than their child. *)

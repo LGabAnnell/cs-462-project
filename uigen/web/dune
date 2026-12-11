@@ -1,0 +1,21 @@
+(include_subdirs no)
+
+(copy_files ../bin/html.ml)
+(copy_files ../examples/counter.ui)
+
+(executable
+ (name browser)
+ (optional)
+ (modules browser html)
+ ; The bytecode archive gives Merlin a target in the default profile.
+ (modes (byte plugin) wasm)
+ (wasm_of_ocaml
+  (enabled_if (= %{profile} browser))
+  (compilation_mode whole_program)
+  (flags (:standard --effects=cps)))
+ (libraries uigen js_of_ocaml))
+
+(alias
+ (name browser)
+ (deps browser.bc.wasm.js index.html app.js counter.ui)
+ (enabled_if (= %{profile} browser)))

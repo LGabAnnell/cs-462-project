@@ -31,8 +31,8 @@ rule token = parse
       try
         let value = Int64.of_string n in
         if value = Int64.shift_left 1L 62 then MIN_MAG
-        else if value > Int64.of_int max_int then raise Exit
-        else INTEGER (Int64.to_int value)
+        else if value > Int64.pred (Int64.shift_left 1L 62) then raise Exit
+        else INTEGER value
       with Failure _ | Exit -> raise (Error ("Integer out of range: " ^ n))
     }
   | identifier as name { keyword name }

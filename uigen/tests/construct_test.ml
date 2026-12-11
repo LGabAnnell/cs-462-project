@@ -5,7 +5,7 @@ open Graph
 open Reactive
 
 let id x = unlocated (Identifier x)
-let int n = unlocated (Literal (Integer n))
+let int n = unlocated (Literal (Integer (Int64.of_int n)))
 let app name args = unlocated (Builtin (name, args))
 let let_ name expression = Let (unlocated name, None, expression)
 let fn name body = unlocated (Lambda (unlocated name, unlocated Int, body))
@@ -29,19 +29,19 @@ let () =
     Node_set.iter (fun child -> check (node.id < child) "parent ID precedes child") node.dependents)
     (nodes initial.graph);
   let graph = initialize initial.graph initial.dirty in
-  check (value graph 4 = Value (Eval.VInt 0)) "initialization";
-  let graph = tick graph [0,Eval.VInt 4; 1,Eval.VUnit] in
-  check (value graph 3 = Value (Eval.VInt 8)) "map";
-  check (value graph 4 = Value (Eval.VInt 12)) "diamond update";
-  check (value graph 5 = Value (Eval.VInt 12)) "snapshot uses same-tick value";
-  check (value graph 6 = Value (Eval.VInt 12)) "hold snapshot";
-  let graph = tick graph [0,Eval.VInt 5] in
-  check (value graph 4 = Value (Eval.VInt 15)) "behaviour update";
+  check (value graph 4 = Value (Eval.VInt 0L)) "initialization";
+  let graph = tick graph [0,Eval.VInt 4L; 1,Eval.VUnit] in
+  check (value graph 3 = Value (Eval.VInt 8L)) "map";
+  check (value graph 4 = Value (Eval.VInt 12L)) "diamond update";
+  check (value graph 5 = Value (Eval.VInt 12L)) "snapshot uses same-tick value";
+  check (value graph 6 = Value (Eval.VInt 12L)) "hold snapshot";
+  let graph = tick graph [0,Eval.VInt 5L] in
+  check (value graph 4 = Value (Eval.VInt 15L)) "behaviour update";
   check (value graph 5 = No_occurrence) "snapshot without event";
-  check (value graph 6 = Value (Eval.VInt 12)) "hold retains value";
+  check (value graph 6 = Value (Eval.VInt 12L)) "hold retains value";
   let graph = tick graph [] in
-  check (value graph 6 = Value (Eval.VInt 12)) "idle tick";
-  check (unchanged (Eval.VList [Eval.VInt 1]) (Eval.VList [Eval.VInt 1])) "structural equality";
+  check (value graph 6 = Value (Eval.VInt 12L)) "idle tick";
+  check (unchanged (Eval.VList [Eval.VInt 1L]) (Eval.VList [Eval.VInt 1L])) "structural equality";
   let closure = Eval.VClosure ("x", id "x", []) in
   check (not (unchanged (Eval.VList [closure]) (Eval.VList [closure]))) "closure propagation"
 
@@ -53,7 +53,7 @@ let () =
   let source = Event_declaration (unlocated "e", unlocated Unit) in
   let program render = { declarations = [source]; render } in
   error (program (app Builtin.MapE [int 0; id "e"]))
-    (function Evaluation_error (Eval.Invalid_callback (Eval.VInt 0)) -> true | _ -> false);
+    (function Evaluation_error (Eval.Invalid_callback (Eval.VInt 0L)) -> true | _ -> false);
   error (program (app Builtin.Map [fn "x" (id "x"); id "e"]))
     (function Evaluation_error (Eval.Invalid_parent (Eval.Behaviour_parent, Eval.VNode 0)) -> true | _ -> false);
   error (program (app Builtin.Button [unlocated (Literal (String_literal "bad")); int 0]))
