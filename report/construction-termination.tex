@@ -31,6 +31,8 @@
 			empty substitution gives the theorem, since the program expression is
 			already closed and every value of type $\mathrm{UI}$ is a UI value by
 			Lemma~\ref{lem:canon}.
+			
+			Note that, by the grammar of $E$, a construction step can only reduce from left to right, and a reactive rule only applies once all of its arguments are values.
 		
 		\begin{itemize}
 			\item $p$ (node-free): $\gamma(p)$ is closed, well typed and node-free by
