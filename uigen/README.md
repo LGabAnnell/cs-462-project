@@ -43,3 +43,19 @@ For debugging, `--mode eval` evaluates a non-reactive program and prints its
 value. `--mode construct` prints the initial graph before stabilization.
 Both modes perform source validation and type checking, accept non-UI render
 expressions, and do not read event lines.
+
+## Vim support
+
+Add the repository's `vim` directory to Vim's runtime path (adjust the path to
+match your checkout):
+
+```vim
+set runtimepath^=/path/to/uigen/vim
+filetype off
+filetype plugin on
+syntax on
+```
+
+Vim will detect `.ui` files as UIgen and enable syntax highlighting and
+2-space indentation settings. The `.ui` extension is also used by other
+formats; use `:set filetype=...` or adjust the detection rule if needed.
