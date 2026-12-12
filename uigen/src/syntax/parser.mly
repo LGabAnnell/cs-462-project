@@ -14,7 +14,7 @@ let rhs_range first last value =
 %token LET EVENT RENDER IN IF THEN ELSE FN
 %token INT_TYPE BOOL_TYPE STRING_TYPE UI_TYPE UNIT_TYPE LIST_TYPE BEHAVIOUR_TYPE EVENT_TYPE
 %token TRUE FALSE
-%token <int> INTEGER
+%token <int64> INTEGER
 %token MIN_MAG
 %token <Builtin.t> BUILTIN1 BUILTIN2 BUILTIN3
 %token <string> IDENTIFIER STRING
@@ -91,11 +91,11 @@ addition:
 
 multiplication:
   application %prec EXPR_BOUNDARY { $1 }
-| MINUS INTEGER { located (Literal (Integer (- $2))) }
-| MINUS MIN_MAG { located (Literal (Integer min_int)) }
+| MINUS INTEGER { located (Literal (Integer (Int64.neg $2))) }
+| MINUS MIN_MAG { located (Literal (Integer (Int64.neg (Int64.shift_left 1L 62)))) }
 | multiplication STAR application %prec EXPR_BOUNDARY { located (Binary (Multiply, $1, $3)) }
-| multiplication STAR MINUS INTEGER { located (Binary (Multiply, $1, rhs_range 3 4 (Literal (Integer (- $4))))) }
-| multiplication STAR MINUS MIN_MAG { located (Binary (Multiply, $1, rhs_range 3 4 (Literal (Integer min_int)))) }
+| multiplication STAR MINUS INTEGER { located (Binary (Multiply, $1, rhs_range 3 4 (Literal (Integer (Int64.neg $4))))) }
+| multiplication STAR MINUS MIN_MAG { located (Binary (Multiply, $1, rhs_range 3 4 (Literal (Integer (Int64.neg (Int64.shift_left 1L 62)))))) }
 ;
 
 application:

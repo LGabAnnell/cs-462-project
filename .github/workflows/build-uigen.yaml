@@ -30,7 +30,9 @@ jobs:
           ocaml-compiler: "5.4.1"
 
       - name: Install dependencies
-        run: opam install . --deps-only --with-test --yes
+        run: |
+          opam install . --deps-only --with-test --yes
+          opam install js_of_ocaml --yes
 
       - name: Build
         run: opam exec -- dune build

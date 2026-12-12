@@ -1,21 +1,6 @@
 open Uigen
 
-let rec string_of_value = function
-  | Eval.VInt n -> string_of_int n
-  | Eval.VBool b -> string_of_bool b
-  | Eval.VString s -> Printf.sprintf "%S" s
-  | Eval.VUnit -> "()"
-  | Eval.VClosure _ -> "<function>"
-  | Eval.VUI ui -> string_of_ui ui
-  | Eval.VNode id -> Printf.sprintf "<node %d>" id
-  | Eval.VList values -> "[" ^ String.concat "; " (List.map string_of_value values) ^ "]"
-
-and string_of_ui = function
-  | Eval.UIText s -> Printf.sprintf "text %S" s
-  | Eval.UIButton (s, id) -> Printf.sprintf "button %S <node %d>" s id
-  | Eval.UIColumn uis -> "column [" ^ String.concat "; " (List.map string_of_ui uis) ^ "]"
-  | Eval.UIRow uis -> "row [" ^ String.concat "; " (List.map string_of_ui uis) ^ "]"
-  | Eval.UIDyn id -> Printf.sprintf "dyn <node %d>" id
+open Graph_display
 
 let string_of_binop = function
   | Ast.Add -> "+" | Ast.Subtract -> "-" | Ast.Multiply -> "*"
@@ -51,25 +36,6 @@ let evaluate program =
   declarations [] program.Ast.declarations
 
 type mode = Auto | Eval | Construct
-
-let rec string_of_type = function
-  | Ast.Int -> "Int" | Ast.Bool -> "Bool" | Ast.String -> "String"
-  | Ast.UI -> "UI" | Ast.Unit -> "Unit"
-  | Ast.List t -> "List (" ^ string_of_type t ^ ")"
-  | Ast.Behaviour t -> "Behaviour (" ^ string_of_type t ^ ")"
-  | Ast.Event t -> "Event (" ^ string_of_type t ^ ")"
-  | Ast.Arrow (a, b) -> "(" ^ string_of_type a ^ " -> " ^ string_of_type b ^ ")"
-
-let kind_and_parents = function
-  | Graph.Source (name, typ) -> "source " ^ name ^ " : " ^ string_of_type typ, []
-  | Graph.Map (_, b) -> Builtin.name Builtin.Map, [b]
-  | Graph.Map2 (_, a, b) -> Builtin.name Builtin.Map2, [a; b]
-  | Graph.MapE (_, e) -> Builtin.name Builtin.MapE, [e]
-  | Graph.FilterE (_, e) -> Builtin.name Builtin.FilterE, [e]
-  | Graph.MergeWith (_, a, b) -> Builtin.name Builtin.MergeWith, [a; b]
-  | Graph.Fold (_, e) -> Builtin.name Builtin.Fold, [e]
-  | Graph.Hold e -> Builtin.name Builtin.Hold, [e]
-  | Graph.Snapshot (_, e, b) -> Builtin.name Builtin.Snapshot, [e; b]
 
 let string_of_ids ids =
   "[" ^ String.concat "; " (List.map string_of_int ids) ^ "]"
@@ -135,8 +101,8 @@ let event_line graph line =
                          let tok, neg_start, _ = next () in
                          if neg_start <> lit_end then raise (Failure "malformed integer");
                          (match tok with
-                          | Parser.INTEGER n -> Eval.VInt (-n), next ()
-                          | Parser.MIN_MAG -> Eval.VInt min_int, next ()
+                          | Parser.INTEGER n -> Eval.VInt (Int64.neg n), next ()
+                          | Parser.MIN_MAG -> Eval.VInt (Int64.neg (Int64.shift_left 1L 62)), next ()
                           | _ -> raise (Failure "malformed integer"))
                      | Parser.MIN_MAG -> raise (Failure "Integer out of range: 4611686018427387904")
                      | Parser.TRUE -> Eval.VBool true, next ()

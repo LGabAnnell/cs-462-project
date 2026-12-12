@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UIgen</title>
+<style>
+body { font: 16px system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; color: #242a35; }
+textarea { box-sizing: border-box; width: 100%; min-height: 20rem; font: 14px monospace; }
+button, input, select { font: inherit; padding: .35rem .6rem; }
+button { cursor: pointer; }
+.row { display: flex; gap: .5rem; align-items: center; }
+.column { display: flex; flex-direction: column; gap: .5rem; }
+.examples { flex-wrap: wrap; margin-bottom: .5rem; }
+.reference { margin: .75rem 0; border: 1px solid #c5cbd4; border-radius: .35rem; padding: .6rem .8rem; }
+.reference summary { cursor: pointer; font-weight: 600; }
+.reference dl { margin: 0; }
+.reference dt { margin-top: .75rem; font-weight: 600; overflow-wrap: anywhere; }
+.reference dd { margin: .2rem 0 0; }
+.reference code { font-size: .9em; }
+#preview { border: 1px solid #c5cbd4; padding: 1rem; min-height: 5rem; }
+#error { color: #a32626; white-space: pre-wrap; }
+.event { display: flex; gap: .5rem; align-items: center; margin: .5rem 0; }
+#graph-scroll { overflow: auto; border: 1px solid #c5cbd4; }
+#graph-area { position: relative; min-height: 5rem; }
+#graph-area canvas { position: absolute; inset: 0; pointer-events: none; }
+.graph-node { box-sizing: border-box; position: absolute; width: 190px; height: 100px; padding: .6rem; border: 1px solid #9ea8b6; border-radius: .35rem; background: white; overflow: auto; overflow-wrap: anywhere; }
+.graph-node.active { border: 2px solid #217047; background: #e8f7ed; }
+.graph-node strong, .graph-node span { display: block; }
+.graph-node .status { font-size: .8rem; color: #245b40; }
+</style>
+</head>
+<body>
+<h1>UIgen</h1>
+<div class="row examples" role="group" aria-labelledby="examples-label">
+<span id="examples-label">Examples</span>
+<button type="button" data-example="example-counter">Counter</button>
+<button type="button" data-example="example-diamond">Diamond</button>
+<button type="button" data-example="example-increment">Increment</button>
+<button type="button" data-example="example-increment-with-hold">Increment with hold</button>
+<button type="button" data-example="example-snapshot">Snapshot</button>
+<button type="button" data-example="example-temperature">Temperature</button>
+</div>
+<textarea id="example-counter" hidden>event increment : Unit
+event decrement : Unit
+let up = fn (u : Unit) -> 1
+let down = fn (u : Unit) -> 0 - 1
+let add = fn (a : Int) -> fn (b : Int) -> a + b
+let plus = mapE up increment
+let minus = mapE down decrement
+let changes = mergeWith add plus minus
+let count = fold 0 add changes
+let label = fn (n : Int) -> text let s = show n in s
+let display = map label count
+render column [row [button "+" increment; button "-" decrement]; dyn display]
+</textarea>
+<textarea id="example-diamond" hidden>event increment : Unit
+
+let one = fn (u : Unit) -> 1
+let add = fn (a : Int) -> fn (b : Int) -> a + b
+let increments = mapE one increment
+let count = fold 0 add increments
+
+let double = fn (n : Int) -> n * 2
+let doublePlusOne = fn (n : Int) -> n * 2 + 1
+let left = map double count
+let right = map doublePlusOne count
+
+let label = fn (a : Int) -> fn (b : Int) ->
+  let leftValue = show a in
+  let rightValue = show b in
+  let difference = show (b - a) in
+  let status = if b - a == 1 then "consistent" else "GLITCH" in
+  text ("Left: " ^ leftValue ^ ", right: " ^ rightValue ^ ", difference: " ^ difference ^ " — " ^ status)
+let display = map2 label left right
+
+render column [button "+" increment; dyn display]
+</textarea>
+<textarea id="example-increment" hidden>event increment : Unit
+
+let up = fn (u : Unit) -> 1
+let plus = mapE up increment
+
+let add = fn (a : Int) -> fn (b : Int) -> a + b
+let count = fold 0 add plus&#32;
+let label = fn (n : Int) -> text (
+  "Click count: " ^ let s = show n in s
+)
+
+let display = map label count
+
+render column [row [button "+" increment]; dyn display]
+
+
+
+
+</textarea>
+<textarea id="example-increment-with-hold" hidden>event increment : Unit
+
+let up = fn (u : Unit) -> 1
+let add = fn (a : Int) -> fn (b : Int) -> a + b
+
+let plus = mapE up increment
+
+let lastIncrement = hold 0 plus
+
+let count = fold 0 add plus&#32;
+let labelCount = fn (n : Int) -> text ("Direct: " ^ let s = show n in s)
+let label2 = fn (n : Int) -> text ("with hold " ^ let s = show n in s)
+
+let display = map labelCount count
+let lastIncrementDisplay = map label2 lastIncrement
+
+render column [row [button "+" increment]; dyn display; dyn lastIncrementDisplay]
+</textarea>
+<textarea id="example-snapshot" hidden>event reading : Int
+event capture : Unit
+let current = hold 0 reading
+let sample = fn (u : Unit) -> fn (n : Int) -> n
+let captured = snapshot sample capture current
+let saved = hold 0 captured
+let label = fn (n : Int) -> text let s = show n in s
+let display = map label saved
+render column [button "Capture" capture; dyn display]
+</textarea>
+<textarea id="example-temperature" hidden>event reading : Int
+let isValid = fn (n : Int) -> 0 - 50 &lt; n
+let valid = filterE isValid reading
+let current = hold 20 valid
+let scale = fn (n : Int) -> n * 9 + 160
+let fahrenheit = map scale current
+let label = fn (c : Int) -> fn (f : Int) -> text let cs = show c in let fs = show f in cs ^ " C, 5 x F: " ^ fs
+let display = map2 label current fahrenheit
+render column [text "Temperature"; dyn display]
+</textarea>
+<details class="reference">
+<summary>Language primitives</summary>
+<p>Types <code>Event A</code> and <code>Behaviour A</code> represent event occurrences and values that change over time. <code>A</code>, <code>B</code>, and <code>C</code> stand for plain types. Functions with multiple arguments are curried.</p>
+<h3>Values and UI</h3>
+<dl>
+<dt><code>show : Int -&gt; String</code></dt><dd>Convert an integer to text.</dd>
+<dt><code>text : String -&gt; UI</code></dt><dd>Display a string.</dd>
+<dt><code>button : String -&gt; Event Unit -&gt; UI</code></dt><dd>Display a button with a label. Its second argument must be the name of a declared Unit event, which fires on click.</dd>
+<dt><code>column : List UI -&gt; UI</code></dt><dd>Arrange UI items vertically.</dd>
+<dt><code>row : List UI -&gt; UI</code></dt><dd>Arrange UI items horizontally.</dd>
+<dt><code>dyn : Behaviour UI -&gt; UI</code></dt><dd>Display the current UI value of a behaviour.</dd>
+</dl>
+<h3>Behaviours and events</h3>
+<dl>
+<dt><code>map : (A -&gt; B) -&gt; Behaviour A -&gt; Behaviour B</code></dt><dd>Apply a function to the current value of a behaviour.</dd>
+<dt><code>map2 : (A -&gt; B -&gt; C) -&gt; Behaviour A -&gt; Behaviour B -&gt; Behaviour C</code></dt><dd>Combine the current values of two behaviours.</dd>
+<dt><code>mapE : (A -&gt; B) -&gt; Event A -&gt; Event B</code></dt><dd>Apply a function to each event occurrence.</dd>
+<dt><code>filterE : (A -&gt; Bool) -&gt; Event A -&gt; Event A</code></dt><dd>Pass through occurrences for which the predicate is true.</dd>
+<dt><code>mergeWith : (A -&gt; A -&gt; A) -&gt; Event A -&gt; Event A -&gt; Event A</code></dt><dd>Merge two events. If both occur in the same tick, combine their values in left-to-right order.</dd>
+<dt><code>fold : A -&gt; (A -&gt; B -&gt; A) -&gt; Event B -&gt; Behaviour A</code></dt><dd>Start with an initial value and update it on each event. The callback receives the accumulator, then the event value.</dd>
+<dt><code>hold : A -&gt; Event A -&gt; Behaviour A</code></dt><dd>Keep the latest event value, starting with the supplied initial value.</dd>
+<dt><code>snapshot : (A -&gt; B -&gt; C) -&gt; Event A -&gt; Behaviour B -&gt; Event C</code></dt><dd>On each event, combine its value with the current behaviour value.</dd>
+</dl>
+<p>Built-in names are reserved and must be given all their arguments. Reactive primitives cannot appear inside function bodies.</p>
+</details>
+<label for="source">Program</label>
+<textarea id="source" spellcheck="false"></textarea>
+<div class="row"><button id="run" type="button">Run program</button><label>Open .ui file <input id="file" type="file" accept=".ui,text/plain"></label></div>
+<p id="error" role="alert"></p>
+<h2>Preview</h2>
+<div id="preview"></div>
+<div id="events"></div>
+<section aria-labelledby="graph-heading">
+<h2 id="graph-heading">Reactive graph</h2>
+<p id="graph-tick"></p>
+<div id="graph-scroll"><div id="graph-area"></div></div>
+</section>
+<script src="app.js"></script>
+<script src="browser.bc.wasm.js"></script>
+</body>
+</html>

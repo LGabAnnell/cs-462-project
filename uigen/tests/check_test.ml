@@ -7,7 +7,7 @@ let parse ?(filename = "") source =
   | Error _ -> failwith ("parse: " ^ source)
 
 let id x = unlocated (Identifier x)
-let int n = unlocated (Literal (Integer n))
+let int n = unlocated (Literal (Integer (Int64.of_int n)))
 let bool b = unlocated (Literal (Boolean b))
 let string s = unlocated (Literal (String_literal s))
 let fn name typ body = unlocated (Lambda (unlocated name, unlocated typ, body))

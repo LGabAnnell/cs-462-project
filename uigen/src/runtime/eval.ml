@@ -1,9 +1,11 @@
+let normalize n = Int64.shift_right (Int64.shift_left n 1) 1
+
 open Ast
 
 type parent_kind = Event_parent | Behaviour_parent
 
 type value =
-  | VInt of int | VBool of bool | VString of string | VUnit
+  | VInt of int64 | VBool of bool | VString of string | VUnit
   | VClosure of string * expression * environment
   | VList of value list
   | VUI of ui
@@ -30,7 +32,7 @@ let pure_builtin builtin args =
     in loop values
   in
   match builtin,args with
-  | Builtin.Show, [VInt n] -> Ok (VString (string_of_int n))
+  | Builtin.Show, [VInt n] -> Ok (VString (Int64.to_string n))
   | Builtin.Text, [VString s] -> Ok (VUI (UIText s))
   | Builtin.Button, [VString s; VNode id] -> Ok (VUI (UIButton (s,id)))
   | Builtin.Dyn, [VNode id] -> Ok (VUI (UIDyn id))
@@ -48,9 +50,9 @@ let lookup environment name =
 
 let eval_binary op left right =
   match (op, left, right) with
-  | Add, VInt x, VInt y -> Ok (VInt (x + y))
-  | Subtract, VInt x, VInt y -> Ok (VInt (x - y))
-  | Multiply, VInt x, VInt y -> Ok (VInt (x * y))
+  | Add, VInt x, VInt y -> Ok (VInt (normalize (Int64.add x y)))
+  | Subtract, VInt x, VInt y -> Ok (VInt (normalize (Int64.sub x y)))
+  | Multiply, VInt x, VInt y -> Ok (VInt (normalize (Int64.mul x y)))
   | Less_than, VInt x, VInt y -> Ok (VBool (x < y))
   | Concat, VString x, VString y -> Ok (VString (x ^ y))
   | Equal, VInt x, VInt y -> Ok (VBool (x = y))
