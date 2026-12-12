@@ -31,3 +31,12 @@ Run (example with a program):
 $ cd uigen
 $ dune exec uigen -- tests/programs/functions.ui
 ```
+
+Run web interface
+
+```bash
+$ cd uigen
+$ opam install wasm_of_ocaml-compiler js_of_ocaml
+$ opam exec -- dune build --build-dir "$PWD/_build/browser" --profile browser @web/browser
+$ python3 -m http.server 8000 --bind 127.0.0.1 --directory _build/browser/default/web
+```
