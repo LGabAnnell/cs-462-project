@@ -12,6 +12,12 @@ button { cursor: pointer; }
 .row { display: flex; gap: .5rem; align-items: center; }
 .column { display: flex; flex-direction: column; gap: .5rem; }
 .examples { flex-wrap: wrap; margin-bottom: .5rem; }
+.reference { margin: .75rem 0; border: 1px solid #c5cbd4; border-radius: .35rem; padding: .6rem .8rem; }
+.reference summary { cursor: pointer; font-weight: 600; }
+.reference dl { margin: 0; }
+.reference dt { margin-top: .75rem; font-weight: 600; overflow-wrap: anywhere; }
+.reference dd { margin: .2rem 0 0; }
+.reference code { font-size: .9em; }
 #preview { border: 1px solid #c5cbd4; padding: 1rem; min-height: 5rem; }
 #error { color: #a32626; white-space: pre-wrap; }
 .event { display: flex; gap: .5rem; align-items: center; margin: .5rem 0; }
@@ -127,6 +133,31 @@ let label = fn (c : Int) -> fn (f : Int) -> text let cs = show c in let fs = sho
 let display = map2 label current fahrenheit
 render column [text "Temperature"; dyn display]
 </textarea>
+<details class="reference">
+<summary>Language primitives</summary>
+<p>Types <code>Event A</code> and <code>Behaviour A</code> represent event occurrences and values that change over time. <code>A</code>, <code>B</code>, and <code>C</code> stand for plain types. Functions with multiple arguments are curried.</p>
+<h3>Values and UI</h3>
+<dl>
+<dt><code>show : Int -&gt; String</code></dt><dd>Convert an integer to text.</dd>
+<dt><code>text : String -&gt; UI</code></dt><dd>Display a string.</dd>
+<dt><code>button : String -&gt; Event Unit -&gt; UI</code></dt><dd>Display a button with a label. Its second argument must be the name of a declared Unit event, which fires on click.</dd>
+<dt><code>column : List UI -&gt; UI</code></dt><dd>Arrange UI items vertically.</dd>
+<dt><code>row : List UI -&gt; UI</code></dt><dd>Arrange UI items horizontally.</dd>
+<dt><code>dyn : Behaviour UI -&gt; UI</code></dt><dd>Display the current UI value of a behaviour.</dd>
+</dl>
+<h3>Behaviours and events</h3>
+<dl>
+<dt><code>map : (A -&gt; B) -&gt; Behaviour A -&gt; Behaviour B</code></dt><dd>Apply a function to the current value of a behaviour.</dd>
+<dt><code>map2 : (A -&gt; B -&gt; C) -&gt; Behaviour A -&gt; Behaviour B -&gt; Behaviour C</code></dt><dd>Combine the current values of two behaviours.</dd>
+<dt><code>mapE : (A -&gt; B) -&gt; Event A -&gt; Event B</code></dt><dd>Apply a function to each event occurrence.</dd>
+<dt><code>filterE : (A -&gt; Bool) -&gt; Event A -&gt; Event A</code></dt><dd>Pass through occurrences for which the predicate is true.</dd>
+<dt><code>mergeWith : (A -&gt; A -&gt; A) -&gt; Event A -&gt; Event A -&gt; Event A</code></dt><dd>Merge two events. If both occur in the same tick, combine their values in left-to-right order.</dd>
+<dt><code>fold : A -&gt; (A -&gt; B -&gt; A) -&gt; Event B -&gt; Behaviour A</code></dt><dd>Start with an initial value and update it on each event. The callback receives the accumulator, then the event value.</dd>
+<dt><code>hold : A -&gt; Event A -&gt; Behaviour A</code></dt><dd>Keep the latest event value, starting with the supplied initial value.</dd>
+<dt><code>snapshot : (A -&gt; B -&gt; C) -&gt; Event A -&gt; Behaviour B -&gt; Event C</code></dt><dd>On each event, combine its value with the current behaviour value.</dd>
+</dl>
+<p>Built-in names are reserved and must be given all their arguments. Reactive primitives cannot appear inside function bodies.</p>
+</details>
 <label for="source">Program</label>
 <textarea id="source" spellcheck="false"></textarea>
 <div class="row"><button id="run" type="button">Run program</button><label>Open .ui file <input id="file" type="file" accept=".ui,text/plain"></label></div>
