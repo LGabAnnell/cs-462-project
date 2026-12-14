@@ -23,7 +23,13 @@ let start source = protect (fun () ->
         message (Printf.sprintf "%d:%d: %s" p.Lexing.pos_lnum (p.Lexing.pos_cnum - p.Lexing.pos_bol + 1) detail) in
   (match Check.check_all ~require_ui:true program with
    | Ok _ -> ()
-   | Error diagnostics -> message (String.concat "\n" (List.map (fun (d : Check.diagnostic) -> d.message) diagnostics)));
+   | Error diagnostics -> message (String.concat "\n" (List.map (fun (d : Check.diagnostic) ->
+       match d.span with
+       | None -> d.message
+       | Some span ->
+           let p = span.start_pos in
+           Printf.sprintf "%d:%d: %s" p.Lexing.pos_lnum
+             (p.Lexing.pos_cnum - p.Lexing.pos_bol + 1) d.message) diagnostics)));
   let construction = match Construct.run program with
     | Ok c -> c
     | Error (Construct.Duplicate_source name) -> message ("duplicate event: " ^ name)

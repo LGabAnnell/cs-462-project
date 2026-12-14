@@ -1,11 +1,105 @@
 const source = document.getElementById('source');
+const sourceHighlight = document.getElementById('source-highlight');
+const sourceLines = document.getElementById('source-lines');
+const sourceErrors = document.getElementById('source-errors');
+let errorLines = new Set();
+let lastStartedSource = null;
+const tokenKinds = new Map();
+for (const [kind, words] of Object.entries({
+  keyword: 'let event render in fn if then else',
+  type: 'Int Bool String UI Unit List Behaviour Event',
+  boolean: 'true false',
+  builtin: 'show text column row dyn button map mapE filterE hold map2 mergeWith fold snapshot'
+})) {
+  for (const word of words.split(' ')) tokenKinds.set(word, kind);
+}
+
+function syncSourceScroll() {
+  // Match the textarea's content viewport, excluding its scrollbars.
+  sourceHighlight.style.width = `${source.clientWidth}px`;
+  sourceHighlight.style.height = `${source.clientHeight}px`;
+  sourceHighlight.scrollTop = source.scrollTop;
+  sourceHighlight.scrollLeft = source.scrollLeft;
+  sourceLines.scrollTop = source.scrollTop;
+  sourceErrors.scrollTop = source.scrollTop;
+}
+
+function updateSourceDisplay() {
+  const text = source.value;
+  const tokens = /"(?:\\[\s\S]|[^"\\])*"?|[a-zA-Z0-9]+|->|==|[=+*<^:-]/g;
+  const fragment = document.createDocumentFragment();
+  let end = 0;
+  for (const match of text.matchAll(tokens)) {
+    fragment.append(document.createTextNode(text.slice(end, match.index)));
+    const token = match[0];
+    const kind = token[0] === '"' ? 'string'
+      : tokenKinds.get(token) || (/^[0-9]+$/.test(token) ? 'number'
+        : /^(?:->|==|[=+*<^:-])$/.test(token) ? 'operator' : null);
+    if (kind) {
+      const span = document.createElement('span');
+      span.className = `syntax-${kind}`;
+      span.textContent = token;
+      fragment.append(span);
+    } else {
+      fragment.append(document.createTextNode(token));
+    }
+    end = match.index + token.length;
+  }
+  // A trailing space preserves the height of an empty final line in <pre>.
+  fragment.append(document.createTextNode(text.slice(end) + ' '));
+  sourceHighlight.replaceChildren(fragment);
+  const lineNumbers = document.createDocumentFragment();
+  const errorBackgrounds = document.createDocumentFragment();
+  const lineCount = text.split('\n').length;
+  for (let line = 1; line <= lineCount; line++) {
+    const number = document.createElement('div');
+    number.textContent = line;
+    const background = document.createElement('div');
+    if (errorLines.has(line)) {
+      number.className = 'error-line';
+      background.className = 'error-line';
+    }
+    lineNumbers.append(number);
+    errorBackgrounds.append(background);
+  }
+  sourceLines.replaceChildren(lineNumbers);
+  sourceErrors.replaceChildren(errorBackgrounds);
+  syncSourceScroll();
+}
+
+function setSource(value) {
+  source.value = value;
+  errorLines.clear();
+  updateSourceDisplay();
+}
+
+source.addEventListener('input', () => {
+  errorLines.clear();
+  updateSourceDisplay();
+});
+source.addEventListener('scroll', syncSourceScroll);
+new ResizeObserver(syncSourceScroll).observe(source);
+updateSourceDisplay();
+source.closest('.editor').classList.add('enhanced');
 const preview = document.getElementById('preview');
 const error = document.getElementById('error');
 const events = document.getElementById('events');
 let previousFrame = null;
 function display(result) {
-  if (result.startsWith('ERROR: ')) { error.textContent = result.slice(7); return false; }
+  if (result.startsWith('ERROR: ')) {
+    error.textContent = result.slice(7);
+    errorLines.clear();
+    if (source.value === lastStartedSource) {
+      for (const match of error.textContent.matchAll(/^(\d+):\d+: /gm)) {
+        errorLines.add(Number(match[1]));
+      }
+    }
+    updateSourceDisplay();
+    return false;
+  }
   error.textContent = '';
+  errorLines.clear();
+  updateSourceDisplay();
   if (previousFrame === result) return true;
   const focused = document.activeElement;
   const buttons = [...preview.querySelectorAll('button[data-on]')];
@@ -127,6 +221,7 @@ preview.addEventListener('click', event => {
 });
 document.getElementById('run').addEventListener('click', () => {
   if (!window.uigen) { error.textContent = 'The WebAssembly runtime has not loaded.'; return; }
+  lastStartedSource = source.value;
   if (!display(window.uigen.start(source.value))) return;
   renderGraph();
   events.replaceChildren();
@@ -161,7 +256,7 @@ document.getElementById('file').addEventListener('change', async event => {
   const file = event.target.files[0];
   if (!file) return;
   try {
-    source.value = await file.text();
+    setSource(await file.text());
     document.getElementById('run').click();
   } catch (reason) {
     error.textContent = `Could not read file: ${reason.message}`;
@@ -171,7 +266,7 @@ document.getElementById('file').addEventListener('change', async event => {
 let pendingExample = false;
 for (const button of document.querySelectorAll('button[data-example]')) {
   button.addEventListener('click', () => {
-    source.value = document.getElementById(button.dataset.example).value;
+    setSource(document.getElementById(button.dataset.example).value);
     if (window.uigen) {
       document.getElementById('run').click();
     } else {
@@ -182,7 +277,7 @@ for (const button of document.querySelectorAll('button[data-example]')) {
 
 window.uigenReady = () => {
   if (!source.value) {
-    source.value = document.getElementById('example-counter').value;
+    setSource(document.getElementById('example-counter').value);
     document.getElementById('run').click();
   } else if (pendingExample) {
     document.getElementById('run').click();
