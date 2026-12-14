@@ -22,7 +22,7 @@ textarea { box-sizing: border-box; width: 100%; min-height: 20rem; font: 14px mo
 .editor-code::-webkit-scrollbar { display: none; }
 #source { min-height: 0; resize: none; outline: none; background: transparent; color: #242a35; }
 .editor.enhanced #source { color: transparent; caret-color: #242a35; }
-#source::selection { background: #b9d4f6; }
+#source::selection { color: #242a35; background: #b9d4f6; }
 .syntax-keyword { color: #7621a3; }
 .syntax-type { color: #165b91; }
 .syntax-builtin { color: #145c60; }
@@ -32,6 +32,7 @@ textarea { box-sizing: border-box; width: 100%; min-height: 20rem; font: 14px mo
 @media (forced-colors: active) {
   .editor.enhanced .editor-code { display: none; }
   .editor.enhanced #source { color: CanvasText; caret-color: auto; }
+  #source::selection { color: HighlightText; background: Highlight; }
 }
 button, input, select { font: inherit; padding: .35rem .6rem; }
 button { cursor: pointer; }
