@@ -98,6 +98,14 @@ let check_all ?(require_ui = true) (program : Ast.program) =
           report ~kind:Invalid_application ~label:"Expected another function parameter" ~actual:t e.span (Printf.sprintf "%s callback must take a second parameter, but returns %s after its first parameter" name (string_of_type t));
           None
     in
+    let binary_function_type name label f =
+      let ft = infer_free f in
+      let first = function_type label f ft in
+      let second = match first with
+        | Some (_, t) -> second_parameter name f t
+        | None -> None in
+      Option.map fst first, Option.map fst second, Option.map snd second
+    in
     let event_type label (e : expression) t =
       match t with
       | Some (Event a) when plain a -> Some a
@@ -154,14 +162,7 @@ let check_all ?(require_ui = true) (program : Ast.program) =
            | Some t -> report ~label:"Expected a function" ~kind:Invalid_application ~actual:t f.span ("Cannot apply an expression of type " ^ string_of_type t ^ ". A function is required"); ignore (infer_unknown x); None
            | None -> ignore (infer_unknown x); None)
       | Let_in (name, annotation, value, body) ->
-          let binding_ok = binder name in
-          let annotation_ok = annotation_valid annotation in
-          let expectation = match annotation with
-            | Some t when annotation_ok -> Expected (t.value, (match t.span with Some span -> [{ span; label = "Annotation here" }] | None -> []))
-            | Some _ -> Unavailable
-            | None -> Unconstrained in
-          let value_t = infer env events in_lambda expectation ("Binding " ^ name.value) value in
-          let env = (name.value, if binding_ok && annotation_ok then value_t else None) :: env in
+          let env = infer_binding env events in_lambda name annotation value in
           infer env events in_lambda expected context body
       | If (condition, yes, no) ->
           ignore (infer_as condition Bool "If condition");
@@ -266,14 +267,7 @@ let check_all ?(require_ui = true) (program : Ast.program) =
                 | Builtin.FilterE, Some a, _ -> Some (Event a)
                 | _ -> None))
           | (Builtin.Map2 | Builtin.MergeWith) -> ternary (fun f left right ->
-               let ft = infer_free f in
-               let first = function_type (arg name 1) f ft in
-               let second = match first with
-                 | Some (_, t) -> second_parameter name f t
-                 | None -> None in
-               let a = Option.map fst first in
-               let b = Option.map fst second in
-               let c = Option.map snd second in
+               let a, b, c = binary_function_type name (arg name 1) f in
                if builtin = Builtin.MergeWith then (
                  check_pair f.span "mergeWith callback second parameter" a b;
                  check_pair f.span "mergeWith callback result" a c
@@ -295,14 +289,9 @@ let check_all ?(require_ui = true) (program : Ast.program) =
           | Builtin.Fold -> ternary (fun initial f event ->
                let event_t = infer_free event in
                let payload = event_type (arg name 3) event event_t in
-               let ft = infer_free f in
-               let first = function_type (arg name 2) f ft in
-               let second = match first with
-                 | Some (_, t) -> second_parameter name f t
-                 | None -> None in
-               let accumulator = Option.map fst first in
-               check_pair f.span "fold callback event parameter" payload (Option.map fst second);
-               check_pair f.span "fold callback result" accumulator (Option.map snd second);
+               let accumulator, event_parameter, result = binary_function_type name (arg name 2) f in
+               check_pair f.span "fold callback event parameter" payload event_parameter;
+               check_pair f.span "fold callback result" accumulator result;
                ignore (argument initial accumulator (arg name 1));
                Option.map (fun t -> Behaviour t) accumulator)
           | Builtin.Snapshot -> ternary (fun f event behaviour ->
@@ -310,19 +299,24 @@ let check_all ?(require_ui = true) (program : Ast.program) =
                let payload = event_type (arg name 2) event event_t in
                let behaviour_t = infer_free behaviour in
                let current = behaviour_type (arg name 3) behaviour behaviour_t in
-               let ft = infer_free f in
-               let first = function_type (arg name 1) f ft in
-               let second = match first with
-                 | Some (_, t) -> second_parameter name f t
-                 | None -> None in
-               check_pair f.span "snapshot callback event parameter" payload (Option.map fst first);
-               check_pair f.span "snapshot callback behaviour parameter" current (Option.map fst second);
-               Option.map (fun (_, t) -> Event t) second))
+               let event_parameter, behaviour_parameter, result = binary_function_type name (arg name 1) f in
+               check_pair f.span "snapshot callback event parameter" payload event_parameter;
+               check_pair f.span "snapshot callback behaviour parameter" current behaviour_parameter;
+               Option.map (fun t -> Event t) result))
     in
     (match expected, result with
      | Expected (t, related), Some actual when !count = before && t <> actual -> mismatch ~related expression.span context t actual
      | _ -> ());
     if !count = before then result else None
+  and infer_binding env events in_lambda name annotation value =
+    let binding_ok = binder name in
+    let annotation_ok = annotation_valid annotation in
+    let expected = match annotation with
+      | Some t when annotation_ok -> Expected (t.value, (match t.span with Some span -> [{ span; label = "Annotation here" }] | None -> []))
+      | Some _ -> Unavailable
+      | None -> Unconstrained in
+    let value_t = infer env events in_lambda expected ("Binding " ^ name.value) value in
+    (name.value, if binding_ok && annotation_ok then value_t else None) :: env
   in
   let rec declarations env events = function
     | [] -> infer env events false (if require_ui then Expected (UI, []) else Unconstrained) "Render expression" program.render
@@ -340,14 +334,7 @@ let check_all ?(require_ui = true) (program : Ast.program) =
         else
           declarations ((name.value, if valid then Some (Event payload.value) else None) :: env) (name.value :: events) rest
     | Let (name, annotation, value) :: rest ->
-        let binding_ok = binder name in
-        let annotation_ok = annotation_valid annotation in
-        let expected = match annotation with
-          | Some t when annotation_ok -> Expected (t.value, (match t.span with Some span -> [{ span; label = "Annotation here" }] | None -> []))
-          | Some _ -> Unavailable
-          | None -> Unconstrained in
-        let value_t = infer env events false expected ("Binding " ^ name.value) value in
-        let env = (name.value, if binding_ok && annotation_ok then value_t else None) :: env in
+        let env = infer_binding env events false name annotation value in
         declarations env events rest
   in
   let typ = declarations [] [] program.declarations in
