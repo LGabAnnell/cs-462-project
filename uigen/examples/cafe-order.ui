@@ -1,0 +1,75 @@
+event addCoffee : Unit
+event removeCoffee : Unit
+event addTea : Unit
+event removeTea : Unit
+event toggleDiscount : Unit
+event placeOrder : Unit
+
+let plusOne = fn (u : Unit) -> 1
+let minusOne = fn (u : Unit) -> 0 - 1
+let add = fn (a : Int) -> fn (b : Int) -> a + b
+let adjust = fn (count : Int) -> fn (change : Int) ->
+  let next = count + change in
+  if next < 0 then 0 else next
+
+let coffeeAdded = mapE plusOne addCoffee
+let coffeeRemoved = mapE minusOne removeCoffee
+let coffeeChanges = mergeWith add coffeeAdded coffeeRemoved
+let coffeeCount = fold 0 adjust coffeeChanges
+
+let teaAdded = mapE plusOne addTea
+let teaRemoved = mapE minusOne removeTea
+let teaChanges = mergeWith add teaAdded teaRemoved
+let teaCount = fold 0 adjust teaChanges
+
+let toggle = fn (enabled : Bool) -> fn (u : Unit) ->
+  if enabled then false else true
+let discountEnabled = fold false toggle toggleDiscount
+
+let coffeeCost = map (fn (count : Int) -> count * 5) coffeeCount
+let teaCost = map (fn (count : Int) -> count * 3) teaCount
+let subtotal = map2 add coffeeCost teaCost
+let discountAmount = fn (amount : Int) -> fn (enabled : Bool) ->
+  if enabled then if 20 < amount then 5 else 0 else 0
+let discount = map2 discountAmount subtotal discountEnabled
+let total = map2 (fn (amount : Int) -> fn (savings : Int) -> amount - savings) subtotal discount
+
+let capture = fn (u : Unit) -> fn (amount : Int) -> amount
+let attempts = snapshot capture placeOrder total
+let orders = filterE (fn (amount : Int) -> 0 < amount) attempts
+let items = map2 (fn (coffee : Int) -> fn (tea : Int) ->
+  "Coffee: " ^ show coffee ^ ", tea: " ^ show tea) coffeeCount teaCount
+let receipt = map2 (fn (itemSummary : String) -> fn (amount : Int) ->
+  itemSummary ^ ", total: " ^ show amount ^ " CHF") items total
+let capturedReceipt = snapshot (fn (amount : Int) -> fn (summary : String) -> summary) orders receipt
+let lastReceipt = hold "No orders placed yet" capturedReceipt
+let orderCount = fold 0 (fn (count : Int) -> fn (amount : Int) -> count + 1) orders
+
+let coffeeLabel = map (fn (count : Int) -> text ("Coffee, 5 CHF each: " ^ show count)) coffeeCount
+let teaLabel = map (fn (count : Int) -> text ("Tea, 3 CHF each: " ^ show count)) teaCount
+let discountLabel = map (fn (enabled : Bool) ->
+  text (if enabled then "Discount enabled" else "Discount disabled")) discountEnabled
+let subtotalLabel = map (fn (amount : Int) -> text ("Subtotal: " ^ show amount ^ " CHF")) subtotal
+let savingsLabel = map (fn (amount : Int) -> text ("Discount: " ^ show amount ^ " CHF")) discount
+let totalLabel = map (fn (amount : Int) -> text ("Total: " ^ show amount ^ " CHF")) total
+let cartStatus = map (fn (amount : Int) ->
+  text (if amount == 0 then "Add an item to place an order" else "Ready to order")) total
+let lastOrderLabel = map (fn (summary : String) -> text ("Last order: " ^ summary)) lastReceipt
+let orderCountLabel = map (fn (count : Int) -> text ("Orders placed: " ^ show count)) orderCount
+
+render column [
+  text "Cafe order";
+  dyn coffeeLabel;
+  row [button "+ coffee" addCoffee; button "- coffee" removeCoffee];
+  dyn teaLabel;
+  row [button "+ tea" addTea; button "- tea" removeTea];
+  text "Enable 5 CHF off when the subtotal exceeds 20 CHF";
+  row [button "Toggle discount" toggleDiscount; dyn discountLabel];
+  dyn subtotalLabel;
+  dyn savingsLabel;
+  dyn totalLabel;
+  dyn cartStatus;
+  button "Place order" placeOrder;
+  dyn lastOrderLabel;
+  dyn orderCountLabel
+]

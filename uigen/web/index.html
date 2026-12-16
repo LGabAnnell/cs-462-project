@@ -62,6 +62,7 @@ button { cursor: pointer; }
 <h1>UIgen</h1>
 <div class="row examples" role="group" aria-labelledby="examples-label">
 <span id="examples-label">Examples</span>
+<button type="button" data-example="example-cafe-order">Cafe order</button>
 <button type="button" data-example="example-counter">Counter</button>
 <button type="button" data-example="example-diamond">Diamond</button>
 <button type="button" data-example="example-increment">Increment</button>
@@ -69,6 +70,82 @@ button { cursor: pointer; }
 <button type="button" data-example="example-snapshot">Snapshot</button>
 <button type="button" data-example="example-temperature">Temperature</button>
 </div>
+<textarea id="example-cafe-order" hidden>event addCoffee : Unit
+event removeCoffee : Unit
+event addTea : Unit
+event removeTea : Unit
+event toggleDiscount : Unit
+event placeOrder : Unit
+
+let plusOne = fn (u : Unit) -&gt; 1
+let minusOne = fn (u : Unit) -&gt; 0 - 1
+let add = fn (a : Int) -&gt; fn (b : Int) -&gt; a + b
+let adjust = fn (count : Int) -&gt; fn (change : Int) -&gt;
+  let next = count + change in
+  if next &lt; 0 then 0 else next
+
+let coffeeAdded = mapE plusOne addCoffee
+let coffeeRemoved = mapE minusOne removeCoffee
+let coffeeChanges = mergeWith add coffeeAdded coffeeRemoved
+let coffeeCount = fold 0 adjust coffeeChanges
+
+let teaAdded = mapE plusOne addTea
+let teaRemoved = mapE minusOne removeTea
+let teaChanges = mergeWith add teaAdded teaRemoved
+let teaCount = fold 0 adjust teaChanges
+
+let toggle = fn (enabled : Bool) -&gt; fn (u : Unit) -&gt;
+  if enabled then false else true
+let discountEnabled = fold false toggle toggleDiscount
+
+let coffeeCost = map (fn (count : Int) -&gt; count * 5) coffeeCount
+let teaCost = map (fn (count : Int) -&gt; count * 3) teaCount
+let subtotal = map2 add coffeeCost teaCost
+let discountAmount = fn (amount : Int) -&gt; fn (enabled : Bool) -&gt;
+  if enabled then if 20 &lt; amount then 5 else 0 else 0
+let discount = map2 discountAmount subtotal discountEnabled
+let total = map2 (fn (amount : Int) -&gt; fn (savings : Int) -&gt; amount - savings) subtotal discount
+
+let capture = fn (u : Unit) -&gt; fn (amount : Int) -&gt; amount
+let attempts = snapshot capture placeOrder total
+let orders = filterE (fn (amount : Int) -&gt; 0 &lt; amount) attempts
+let items = map2 (fn (coffee : Int) -&gt; fn (tea : Int) -&gt;
+  "Coffee: " ^ show coffee ^ ", tea: " ^ show tea) coffeeCount teaCount
+let receipt = map2 (fn (itemSummary : String) -&gt; fn (amount : Int) -&gt;
+  itemSummary ^ ", total: " ^ show amount ^ " CHF") items total
+let capturedReceipt = snapshot (fn (amount : Int) -&gt; fn (summary : String) -&gt; summary) orders receipt
+let lastReceipt = hold "No orders placed yet" capturedReceipt
+let orderCount = fold 0 (fn (count : Int) -&gt; fn (amount : Int) -&gt; count + 1) orders
+
+let coffeeLabel = map (fn (count : Int) -&gt; text ("Coffee, 5 CHF each: " ^ show count)) coffeeCount
+let teaLabel = map (fn (count : Int) -&gt; text ("Tea, 3 CHF each: " ^ show count)) teaCount
+let discountLabel = map (fn (enabled : Bool) -&gt;
+  text (if enabled then "Discount enabled" else "Discount disabled")) discountEnabled
+let subtotalLabel = map (fn (amount : Int) -&gt; text ("Subtotal: " ^ show amount ^ " CHF")) subtotal
+let savingsLabel = map (fn (amount : Int) -&gt; text ("Discount: " ^ show amount ^ " CHF")) discount
+let totalLabel = map (fn (amount : Int) -&gt; text ("Total: " ^ show amount ^ " CHF")) total
+let cartStatus = map (fn (amount : Int) -&gt;
+  text (if amount == 0 then "Add an item to place an order" else "Ready to order")) total
+let lastOrderLabel = map (fn (summary : String) -&gt; text ("Last order: " ^ summary)) lastReceipt
+let orderCountLabel = map (fn (count : Int) -&gt; text ("Orders placed: " ^ show count)) orderCount
+
+render column [
+  text "Cafe order";
+  dyn coffeeLabel;
+  row [button "+ coffee" addCoffee; button "- coffee" removeCoffee];
+  dyn teaLabel;
+  row [button "+ tea" addTea; button "- tea" removeTea];
+  text "Enable 5 CHF off when the subtotal exceeds 20 CHF";
+  row [button "Toggle discount" toggleDiscount; dyn discountLabel];
+  dyn subtotalLabel;
+  dyn savingsLabel;
+  dyn totalLabel;
+  dyn cartStatus;
+  button "Place order" placeOrder;
+  dyn lastOrderLabel;
+  dyn orderCountLabel
+]
+</textarea>
 <textarea id="example-counter" hidden>event increment : Unit
 event decrement : Unit
 let up = fn (u : Unit) -> 1
