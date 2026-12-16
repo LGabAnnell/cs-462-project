@@ -3,7 +3,7 @@ open Parser
 
 exception Error of string
 
-let keyword = function
+let keyword (word : string) = match word with
   | "let" -> LET | "event" -> EVENT | "render" -> RENDER | "in" -> IN
   | "if" -> IF | "then" -> THEN | "else" -> ELSE | "fn" -> FN
   | "Int" -> INT_TYPE | "Bool" -> BOOL_TYPE | "String" -> STRING_TYPE

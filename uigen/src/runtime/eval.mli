@@ -27,6 +27,11 @@ val eval_with_builtins :
   (Builtin.t -> value list -> (value, error) result) ->
   environment -> Ast.expression -> (value, error) result
 
+(** Evaluate with access to the source expressions of built-in arguments. *)
+val eval_with_located_builtins :
+  (Builtin.t -> Ast.expression list -> value list -> (value, error) result) ->
+  environment -> Ast.expression -> (value, error) result
+
 val apply_with_builtins : (Builtin.t -> value list -> (value, error) result) -> value -> value list -> (value, error) result
 
 val pure_builtin : Builtin.t -> value list -> (value, error) result

@@ -76,3 +76,30 @@ let () =
   reject graph 1 (Hold 2);
   reject graph 0 (Source ("duplicate", Unit));
   reject Graph.empty (-1) (Source ("negative", Unit))
+
+let () =
+  let source = "event e : Int\n\
+                let named = fn (x : Int) -> x\n\
+                let initial = hold 0 e\n\
+                let mapped = map named initial\n\
+                let doubled = map2 (fn (x : Int) -> fn (y : Int) -> x + y) mapped mapped\n\
+                let total = fold 0 (fn (a : Int) -> fn (b : Int) -> a + b) e\n\
+                render total" in
+  let program = match Parse.program ~filename:"<test>" source with
+    | Ok program -> program
+    | Error _ -> failwith "parse callback test" in
+  let callbacks = ref [] in
+  let on_callback id (expression : Ast.expression) =
+    let span = Option.get expression.span in
+    let start = span.start_pos.Lexing.pos_cnum in
+    let length = span.end_pos.Lexing.pos_cnum - start in
+    callbacks := (id, String.sub source start length) :: !callbacks in
+  let construction = match run ~on_callback program with
+    | Ok construction -> construction
+    | Error _ -> failwith "construct callback test" in
+  check (List.rev !callbacks = [
+    2, "named";
+    3, "fn (x : Int) -> fn (y : Int) -> x + y";
+    4, "fn (a : Int) -> fn (b : Int) -> a + b"
+  ]) "callback expressions and node IDs";
+  check (parents (node construction.graph 3).kind = [2; 2]) "repeated input IDs"

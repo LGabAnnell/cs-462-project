@@ -1,4 +1,4 @@
-let normalize n = Int64.shift_right (Int64.shift_left n 1) 1
+let normalize (n : int64) = Int64.shift_right (Int64.shift_left n 1) 1
 
 open Ast
 
@@ -22,10 +22,10 @@ type error =
   | Invalid_callback of value
   | Invalid_parent of parent_kind * value
 
-let pure_builtin builtin args =
+let pure_builtin (builtin : Builtin.t) (args : value list) =
   let invalid () = Error (Invalid_builtin_arguments (builtin,args)) in
-  let ui_list values =
-    let rec loop = function
+  let ui_list (values : value list) =
+    let rec loop (values : value list) = match values with
       | [] -> Some []
       | VUI ui :: rest -> Option.map (fun xs -> ui::xs) (loop rest)
       | _ -> None
@@ -43,12 +43,12 @@ let pure_builtin builtin args =
   | (Builtin.Show | Builtin.Text | Builtin.Button | Builtin.Column | Builtin.Row | Builtin.Dyn | Builtin.Map | Builtin.Map2 | Builtin.MapE | Builtin.FilterE | Builtin.MergeWith | Builtin.Fold | Builtin.Hold | Builtin.Snapshot), _ -> invalid ()
 
 
-let lookup environment name =
+let lookup (environment : (string * 'a) list) (name : string) =
   match List.assoc_opt name environment with
   | Some value -> Ok value
   | None -> Error (Unbound_variable name)
 
-let eval_binary op left right =
+let eval_binary (op : Ast.binop) (left : value) (right : value) =
   match (op, left, right) with
   | Add, VInt x, VInt y -> Ok (VInt (normalize (Int64.add x y)))
   | Subtract, VInt x, VInt y -> Ok (VInt (normalize (Int64.sub x y)))
@@ -60,8 +60,10 @@ let eval_binary op left right =
   | Equal, VString x, VString y -> Ok (VBool (x = y))
   | _ -> Error (Invalid_operands (op, left, right))
 
-let rec eval_with_builtins apply_builtin environment expression =
-  let eval = eval_with_builtins apply_builtin in
+let rec eval_with_located_builtins (apply_builtin : Builtin.t -> Ast.expression list -> value list -> (value, error) result)
+  (environment : environment)
+  (expression : Ast.expression) =
+  let eval = eval_with_located_builtins apply_builtin in
   match expression.value with
   | Literal (Integer n) -> Ok (VInt n)
   | Literal (Boolean b) -> Ok (VBool b)
@@ -69,8 +71,8 @@ let rec eval_with_builtins apply_builtin environment expression =
   | Literal Unit_literal -> Ok VUnit
   | Identifier name -> lookup environment name
   | Builtin (builtin, expressions) ->
-      let rec arguments values = function
-        | [] -> apply_builtin builtin (List.rev values)
+      let rec arguments (values : value list) (remaining : Ast.expression list) = match remaining with
+        | [] -> apply_builtin builtin expressions (List.rev values)
         | expression :: rest ->
             match eval environment expression with
             | Error _ as error -> error
@@ -84,9 +86,9 @@ let rec eval_with_builtins apply_builtin environment expression =
            match eval environment argument with
            | Error _ as error -> error
            | Ok argument_value ->
-               apply_one_with_builtins apply_builtin fn_value argument_value)
+               apply_one_with_located_builtins apply_builtin fn_value argument_value)
   | List_literal expressions ->
-      let rec eval_elements values = function
+      let rec eval_elements (values : value list) (expressions : Ast.expression list) = match expressions with
         | [] -> Ok (VList (List.rev values))
         | expression :: rest ->
             match eval environment expression with
@@ -112,16 +114,23 @@ let rec eval_with_builtins apply_builtin environment expression =
        | Ok (VBool false) -> eval environment else_branch
        | Ok value -> Error (Non_boolean_condition value))
 
-and apply_one_with_builtins apply_builtin fn argument =
+and apply_one_with_located_builtins
+    (apply_builtin : Builtin.t -> Ast.expression list -> value list -> (value, error) result)
+    (fn : value) (argument : value) =
   match fn with
   | VClosure (parameter, body, environment) ->
-      eval_with_builtins apply_builtin ((parameter, argument) :: environment) body
+      eval_with_located_builtins apply_builtin ((parameter, argument) :: environment) body
   | _ -> Error (Non_function_application fn)
+
+let eval_with_builtins apply_builtin =
+  eval_with_located_builtins (fun builtin _ values -> apply_builtin builtin values)
 
 let eval = eval_with_builtins pure_builtin
 
-let apply_with_builtins apply_builtin fn arguments =
+let apply_with_builtins (apply_builtin : Builtin.t -> value list -> (value, error) result) (fn : value)
+  (arguments : value list) =
   List.fold_left (fun result argument ->
     match result with
     | Error _ as error -> error
-    | Ok fn -> apply_one_with_builtins apply_builtin fn argument) (Ok fn) arguments
+    | Ok fn -> apply_one_with_located_builtins
+        (fun builtin _ values -> apply_builtin builtin values) fn argument) (Ok fn) arguments

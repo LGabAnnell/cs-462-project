@@ -18,7 +18,7 @@ type binop = Add | Subtract | Multiply | Equal | Less_than | Concat
 
 type span = { start_pos : Lexing.position; end_pos : Lexing.position }
 type 'a located = { value : 'a; span : span option }
-let unlocated value = { value; span = None }
+let unlocated (value : 'a) = { value; span = None }
 
 type expression = expression_node located
 and expression_node =

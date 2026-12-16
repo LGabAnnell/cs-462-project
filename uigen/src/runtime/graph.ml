@@ -26,25 +26,25 @@ type node = {
 type source = { name : string; payload_type : Ast.typ; id : node_id }
 type t = { nodes_by_id : node Node_map.t; declared_sources : source list }
 
-let nodes graph = List.map snd (Node_map.bindings graph.nodes_by_id)
-let find_node graph id = Node_map.find_opt id graph.nodes_by_id
-let sources graph = List.rev graph.declared_sources
-let find_source graph name =
+let nodes (graph : t) = List.map snd (Node_map.bindings graph.nodes_by_id)
+let find_node (graph : t) (id : node_id) = Node_map.find_opt id graph.nodes_by_id
+let sources (graph : t) = List.rev graph.declared_sources
+let find_source (graph : t) (name : string) =
   List.fold_left (fun found source ->
     if source.name = name then Some source else found) None graph.declared_sources
 
-let is_event = function
+let is_event (kind : node_kind) = match kind with
   | Source _ | MapE _ | FilterE _ | MergeWith _ | Snapshot _ -> true
   | Map _ | Map2 _ | Fold _ | Hold _ -> false
 
 let empty = { nodes_by_id = Node_map.empty; declared_sources = [] }
 
-let parents = function
+let parents (kind : node_kind) = match kind with
   | Source _ -> []
   | Map (_, a) | MapE (_, a) | FilterE (_, a) | Fold (_, a) | Hold a -> [a]
   | Map2 (_, a, b) | MergeWith (_, a, b) | Snapshot (_, a, b) -> [a; b]
 
-let add_node graph id kind contents =
+let add_node (graph : t) (id : node_id) (kind : node_kind) (contents : contents) =
   let parents = parents kind in
   if id < 0 || (match Node_map.max_binding_opt graph.nodes_by_id with
       | Some (last_id, _) -> id <= last_id
@@ -61,11 +61,11 @@ let add_node graph id kind contents =
     | _ -> graph.declared_sources in
   { nodes_by_id; declared_sources }
 
-let set_contents graph id contents =
+let set_contents (graph : t) (id : node_id) (contents : contents) =
   let node = Node_map.find id graph.nodes_by_id in
   { graph with nodes_by_id = Node_map.add id { node with contents } graph.nodes_by_id }
 
-let map_contents f graph =
+let map_contents (f : node -> contents) (graph : t) =
   let nodes_by_id = Node_map.map (fun node ->
     let contents = f node in
     if contents == node.contents then node else { node with contents }) graph.nodes_by_id in

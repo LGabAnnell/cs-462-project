@@ -2,7 +2,7 @@ open Graph
 
 exception Runtime_error of string
 
-let rec unchanged a b =
+let rec unchanged (a : Eval.value) (b : Eval.value) =
   match a, b with
   | Eval.VInt a, Eval.VInt b -> a = b
   | Eval.VBool a, Eval.VBool b -> a = b
@@ -12,7 +12,7 @@ let rec unchanged a b =
   | Eval.VList a, Eval.VList b -> List.length a = List.length b && List.for_all2 unchanged a b
   | Eval.VUI a, Eval.VUI b -> unchanged_ui a b
   | _ -> false
-and unchanged_ui a b =
+and unchanged_ui (a : Eval.ui) (b : Eval.ui) =
   match a,b with
   | Eval.UIText a, Eval.UIText b -> a = b
   | Eval.UIButton (s,a), Eval.UIButton (t,b) -> s = t && a = b
@@ -22,23 +22,23 @@ and unchanged_ui a b =
   | _ -> false
 
 
-let apply fn arguments =
+let apply (fn : Eval.value) (arguments : Eval.value list) =
   match Eval.apply_with_builtins Eval.pure_builtin fn arguments with
   | Ok value -> value
   | Error _ -> raise (Runtime_error "callback evaluation failed")
 
-let stabilize graph initial_dirty =
+let stabilize (graph : Graph.t) (initial_dirty : Graph.Node_set.t) =
   let store = ref graph in
   let dirty = ref initial_dirty in
   let last = ref (-1) in
-  let node id = match Graph.find_node !store id with
+  let node (id : Graph.node_id) = match Graph.find_node !store id with
     | Some node -> node | None -> raise (Runtime_error "missing graph node") in
-  let value id = match (node id).contents with
+  let value (id : Graph.node_id) = match (node id).contents with
     | Value value -> value | _ -> raise (Runtime_error "missing parent occurrence or value") in
-  let occurrence id = match (node id).contents with
+  let occurrence (id : Graph.node_id) = match (node id).contents with
     | Value value -> Some value | No_occurrence -> None
     | Uninitialized -> raise (Runtime_error "uninitialized event") in
-  let as_contents = function Some value -> Value value | None -> No_occurrence in
+  let as_contents (value : Eval.value option) = match value with Some value -> Value value | None -> No_occurrence in
   while not (Node_set.is_empty !dirty) do
     (* Graph insertion ensures every parent has a lower ID than its children. *)
     let id = Node_set.min_elt !dirty in
@@ -78,9 +78,9 @@ let stabilize graph initial_dirty =
   done;
   !store
 
-let initialize graph dirty = stabilize graph dirty
+let initialize (graph : Graph.t) (dirty : Graph.Node_set.t) = stabilize graph dirty
 
-let tick graph occurrences =
+let tick (graph : Graph.t) (occurrences : (Graph.node_id * Eval.value) list) =
   let store = Graph.map_contents (fun node ->
     if is_event node.kind then No_occurrence else node.contents) graph in
   let store, dirty = List.fold_left (fun (store, dirty) (id,value) ->

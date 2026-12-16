@@ -1,6 +1,6 @@
 open Uigen
 
-let escape s =
+let escape (s : string) =
   let buffer = Buffer.create (String.length s) in
   String.iter (function
     | '&' -> Buffer.add_string buffer "&amp;"
@@ -13,8 +13,8 @@ let escape s =
     | c -> Buffer.add_char buffer c) s;
   Buffer.contents buffer
 
-let render ~pretty graph ui =
-  let rec html level ui =
+let render ~(pretty : bool) (graph : Graph.t) (ui : Eval.ui) =
+  let rec html (level : int) (ui : Eval.ui) =
     let indent = if pretty then String.make (level * 2) ' ' else "" in
     match ui with
     | Eval.UIText s -> indent ^ "<span>" ^ escape s ^ "</span>"
@@ -29,7 +29,7 @@ let render ~pretty graph ui =
          | _ -> raise (Reactive.Runtime_error "invalid dynamic UI"))
     | Eval.UIColumn items -> container level "column" items
     | Eval.UIRow items -> container level "row" items
-  and container level kind items =
+  and container (level : int) (kind : string) (items : Eval.ui list) =
     let indent = if pretty then String.make (level * 2) ' ' else "" in
     let opening = indent ^ "<div class=\"" ^ kind ^ "\">" in
     match items with

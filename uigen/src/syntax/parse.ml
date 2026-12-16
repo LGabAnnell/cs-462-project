@@ -2,7 +2,7 @@ type error_kind = Syntax_error | Lexical_error of string
 
 type error = { kind : error_kind; span : Ast.span }
 
-let error_at lexbuf kind =
+let error_at (lexbuf : Lexing.lexbuf) (kind : error_kind) =
   { kind; span = { Ast.start_pos = Lexing.lexeme_start_p lexbuf;
                    end_pos = Lexing.lexeme_end_p lexbuf } }
 
@@ -14,10 +14,10 @@ let error_at lexbuf kind =
    existing grammar already accepts. *)
 exception Lexical_error_at of error
 
-let parse_declarations source text =
+let parse_declarations (source : string) (text : string) =
   let lexbuf = Lexing.from_string text in
   Lexing.set_filename lexbuf source;
-  let rec boundaries result =
+  let rec boundaries (result : Lexing.position list) =
     let token = Lexer.token lexbuf in
     let position = Lexing.lexeme_start_p lexbuf in
     match token with
@@ -29,7 +29,7 @@ let parse_declarations source text =
     try boundaries [] with Lexer.Error message ->
       raise (Lexical_error_at (error_at lexbuf (Lexical_error message)))
   in
-  let parse_text position text =
+  let parse_text (position : Lexing.position) (text : string) =
     let fragment = Lexing.from_string text in
     Lexing.set_filename fragment source;
     Lexing.set_position fragment position;
@@ -38,7 +38,7 @@ let parse_declarations source text =
   in
   let length = String.length text in
   let cache = Hashtbl.create 16 in
-  let rec parse_from position =
+  let rec parse_from (position : Lexing.position) =
     let start = position.Lexing.pos_cnum in
     match Hashtbl.find_opt cache start with
     | Some result -> result
@@ -46,13 +46,13 @@ let parse_declarations source text =
       let result = parse_uncached position in
       Hashtbl.add cache start result;
       result
-  and parse_uncached position =
+  and parse_uncached (position : Lexing.position) =
     let start = position.Lexing.pos_cnum in
     let remainder = String.sub text start (length - start) in
     match parse_text position remainder with
     | Some program -> Some program
     | None -> try_boundaries position positions
-  and try_boundaries position = function
+  and try_boundaries (position : Lexing.position) (boundaries : Lexing.position list) = match boundaries with
     | [] -> None
     | boundary :: rest when boundary.Lexing.pos_cnum <= position.Lexing.pos_cnum ->
         try_boundaries position rest
@@ -69,7 +69,7 @@ let parse_declarations source text =
   in
   parse_from { Lexing.pos_fname = source; pos_lnum = 1; pos_bol = 0; pos_cnum = 0 }
 
-let program ~filename text =
+let program ~(filename : string) (text : string) =
   let lexbuf = Lexing.from_string text in
   Lexing.set_filename lexbuf filename;
   try Ok (Parser.program Lexer.token lexbuf) with

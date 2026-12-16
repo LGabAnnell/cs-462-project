@@ -149,10 +149,10 @@ function renderGraph() {
   const top = 20 + skipEdges * 8;
   for (const position of positions.values()) {
     position.x = 20 + position.depth * 250;
-    position.y = top + position.row * 150;
+    position.y = top + position.row * 200;
   }
   const width = 40 + (Math.max(...rows.keys()) + 1) * 250;
-  const height = top + Math.max(...rows.values()) * 150;
+  const height = top + Math.max(...rows.values()) * 200;
   area.style.width = `${width}px`;
   area.style.height = `${height}px`;
   const canvas = document.createElement('canvas');
@@ -169,8 +169,8 @@ function renderGraph() {
       const target = positions.get(node.id);
       for (const parent of node.parents) {
         const origin = positions.get(parent);
-        const x1 = origin.x + 190, y1 = origin.y + 50;
-        const x2 = target.x, y2 = target.y + 50;
+        const x1 = origin.x + 190, y1 = origin.y + 75;
+        const x2 = target.x, y2 = target.y + 75;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         if (target.depth - origin.depth === 1) {
@@ -202,11 +202,19 @@ function renderGraph() {
     const title = document.createElement('strong');
     title.textContent = `${node.label} (#${node.id})`;
     const parents = document.createElement('span');
-    parents.textContent = node.parents.length ? `Parents: ${node.parents.map(id => `#${id}`).join(', ')}` : 'No parents';
+    parents.textContent = node.parents.length ? `Inputs: ${node.parents.map(id => `#${id}`).join(', ')}` : 'No inputs';
     const value = document.createElement('span');
     const status = document.createElement('span');
     status.className = 'status';
-    card.append(title, parents, value, status);
+    card.append(title, parents);
+    if (node.callback !== null) {
+      const callback = document.createElement('span');
+      const expression = document.createElement('code');
+      expression.textContent = node.callback;
+      callback.append('Function: ', expression);
+      card.append(callback);
+    }
+    card.append(value, status);
     area.append(card);
     graphCards.set(node.id, { element: card, value, status });
   }

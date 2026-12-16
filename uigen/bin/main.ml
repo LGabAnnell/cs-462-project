@@ -2,11 +2,11 @@ open Uigen
 
 open Graph_display
 
-let string_of_binop = function
+let string_of_binop (op : Ast.binop) = match op with
   | Ast.Add -> "+" | Ast.Subtract -> "-" | Ast.Multiply -> "*"
   | Ast.Equal -> "==" | Ast.Less_than -> "<" | Ast.Concat -> "^"
 
-let string_of_error = function
+let string_of_error (error : Eval.error) = match error with
   | Eval.Unbound_variable name -> "unbound variable: " ^ name
   | Eval.Invalid_operands (op, left, right) ->
       Printf.sprintf "invalid operands for %s: %s and %s"
@@ -23,8 +23,8 @@ let string_of_error = function
   | Eval.Invalid_parent (_, value) ->
       "invalid reactive parent: " ^ string_of_value value
 
-let evaluate program =
-  let rec declarations environment = function
+let evaluate (program : Ast.program) =
+  let rec declarations (environment : Eval.environment) (items : Ast.declaration list) = match items with
     | [] -> Eval.eval environment program.Ast.render |> Result.map_error string_of_error
     | Ast.Event_declaration (name, _) :: _ ->
         Error ("event declaration " ^ name.value ^ " is unsupported in eval mode")
@@ -37,7 +37,7 @@ let evaluate program =
 
 type mode = Auto | Eval | Construct
 
-let string_of_ids ids =
+let string_of_ids (ids : int list) =
   "[" ^ String.concat "; " (List.map string_of_int ids) ^ "]"
 
 let print_construction (result : Construct.construction) =
@@ -55,7 +55,7 @@ let print_construction (result : Construct.construction) =
     (Graph.nodes result.graph);
   Printf.printf "render: %s\n" (string_of_value result.value)
 
-let construct ?(graph = true) program =
+let construct ?(graph : bool = true) (program : Ast.program) =
   match Construct.run program with
   | Ok result ->
       if graph then print_construction result
@@ -66,7 +66,7 @@ let construct ?(graph = true) program =
   | Error (Construct.Evaluation_error error) ->
       prerr_endline ("Construction error: " ^ string_of_error error); 1
 
-let read_all channel =
+let read_all (channel : in_channel) =
   let buffer = Buffer.create 4096 in
   let bytes = Bytes.create 4096 in
   let rec read () =
@@ -76,13 +76,14 @@ let read_all channel =
   in
   read ()
 
-let event_line graph line =
+let event_line (graph : Graph.t) (line : string) =
   let lexbuf = Lexing.from_string line in
   let next () =
     let token = Lexer.token lexbuf in
     token, Lexing.lexeme_start lexbuf, Lexing.lexeme_end lexbuf in
-  let error text = Error text in
-  let rec items seen result (token, _, finish) =
+  let error (text : string) = Error text in
+  let rec items (seen : string list)
+    (result : (Graph.node_id * Eval.value) list) ((token, _, finish) : Parser.token * int * int) =
     match token with
     | Parser.EOF -> Ok (List.rev result)
     | Parser.IDENTIFIER name ->
@@ -129,7 +130,7 @@ let event_line graph line =
   in
   try items [] [] (next ()) with Lexer.Error message | Failure message -> Error message
 
-let run_frames source_has_file (construction : Construct.construction) =
+let run_frames (source_has_file : bool) (construction : Construct.construction) =
   let graph = ref (Reactive.initialize construction.graph construction.dirty) in
   let ui = match construction.Construct.value with
     | Eval.VUI ui -> ui | _ -> raise (Reactive.Runtime_error "render is not UI") in
@@ -155,7 +156,7 @@ let run_frames source_has_file (construction : Construct.construction) =
     done with End_of_file -> ());
   0
 
-let run mode ~source_has_file source channel =
+let run (mode : mode) ~(source_has_file : bool) (source : string) (channel : in_channel) =
   let text = read_all channel in
   try
     match Parse.program ~filename:source text with
@@ -187,7 +188,7 @@ let run mode ~source_has_file source channel =
 
 let main () =
   let usage () = prerr_endline "Usage: uigen [--mode auto|eval|construct] [FILE]"; 1 in
-  let rec arguments mode path = function
+  let rec arguments (mode : mode option) (path : string option) (args : string list) = match args with
     | [] -> Some (mode, path)
     | "--" :: rest ->
         (match path, rest with

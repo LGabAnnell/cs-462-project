@@ -51,9 +51,10 @@ button { cursor: pointer; }
 #graph-scroll { overflow: auto; border: 1px solid #c5cbd4; }
 #graph-area { position: relative; min-height: 5rem; }
 #graph-area canvas { position: absolute; inset: 0; pointer-events: none; }
-.graph-node { box-sizing: border-box; position: absolute; width: 190px; height: 100px; padding: .6rem; border: 1px solid #9ea8b6; border-radius: .35rem; background: white; overflow: auto; overflow-wrap: anywhere; }
+.graph-node { box-sizing: border-box; position: absolute; width: 190px; height: 150px; padding: .6rem; border: 1px solid #9ea8b6; border-radius: .35rem; background: white; overflow: auto; overflow-wrap: anywhere; }
 .graph-node.active { border: 2px solid #217047; background: #e8f7ed; }
 .graph-node strong, .graph-node span { display: block; }
+.graph-node code { white-space: pre-wrap; }
 .graph-node .status { font-size: .8rem; color: #245b40; }
 </style>
 </head>

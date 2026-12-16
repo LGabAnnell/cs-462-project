@@ -1,13 +1,13 @@
 %{
 open Ast
 
-let located value =
+let located (value : 'a) =
   { value; span = Some { start_pos = Parsing.symbol_start_pos (); end_pos = Parsing.symbol_end_pos () } }
 
-let rhs_located index value =
+let rhs_located (index : int) (value : 'a) =
   { value; span = Some { start_pos = Parsing.rhs_start_pos index; end_pos = Parsing.rhs_end_pos index } }
 
-let rhs_range first last value =
+let rhs_range (first : int) (last : int) (value : 'a) =
   { value; span = Some { start_pos = Parsing.rhs_start_pos first; end_pos = Parsing.rhs_end_pos last } }
 %}
 

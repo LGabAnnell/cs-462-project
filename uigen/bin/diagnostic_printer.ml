@@ -1,10 +1,10 @@
 open Uigen
 
-let string_of_position position =
+let string_of_position (position : Lexing.position) =
   Printf.sprintf "%s:%d:%d" position.Lexing.pos_fname position.Lexing.pos_lnum
     (position.Lexing.pos_cnum - position.Lexing.pos_bol + 1)
 
-let print_span text (span : Ast.span) =
+let print_span (text : string) (span : Ast.span) =
   let start = span.start_pos in
   let line_start = start.Lexing.pos_bol in
   let text_length = String.length text in
@@ -34,7 +34,7 @@ let print_span text (span : Ast.span) =
     let caret_start = ref None in
     let caret_end = ref None in
     let index = ref !window_start in
-    let add_rendered length rendered cells =
+    let add_rendered (length : int) (rendered : string) (cells : int) =
       let end_index = !index + length in
       if start_offset < end_index && !caret_start = None then caret_start := Some !column;
       if span.end_pos.Lexing.pos_cnum <= !index && !caret_end = None then caret_end := Some !column;
@@ -43,7 +43,7 @@ let print_span text (span : Ast.span) =
       if span.end_pos.Lexing.pos_cnum < end_index && !caret_end = None then caret_end := Some !column;
       index := end_index
     in
-    let escaped code =
+    let escaped (code : int) =
       code < 32 || (code >= 127 && code <= 159) || code = 0x061c ||
       code = 0x200e || code = 0x200f || (code >= 0x2028 && code <= 0x202e) ||
       (code >= 0x2066 && code <= 0x2069)
@@ -89,7 +89,7 @@ let print_span text (span : Ast.span) =
       (String.make caret_start ' ') (String.make (max 1 (caret_end - caret_start)) '^')
   end
 
-let print text (diagnostic : Check.diagnostic) =
+let print (text : string) (diagnostic : Check.diagnostic) =
   (match diagnostic.span with
    | Some span ->
        Printf.eprintf "%s: type error: %s\n" (string_of_position span.start_pos) diagnostic.message;
