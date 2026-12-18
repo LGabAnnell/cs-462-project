@@ -10,7 +10,10 @@ To build with pdflatex, you can use [./report/build.sh](./report/build.sh)
 
 ## Implementation
 
-The (currently partial) implementation can be found in [uigen](./uigen).
+The implementation can be found in [uigen](./uigen).
+
+Try the [online demo](https://uigen.chezgab.ch). The `web` branch contains the
+browser version of uigen and the demo website.
 
 1. The parser and evaluator are implemented as a library under [uigen/src](./uigen/src).
 2. Under [uigen/bin](./uigen/bin) there is a caller program that uses the library and can run programs.
