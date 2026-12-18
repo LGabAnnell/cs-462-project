@@ -330,7 +330,7 @@ where the initial context $ \Gamma_0 $ is given by collecting all event declarat
 \]
 
 \section{Proofs}
-We aim to prove \textit{Glitch-Freedom}: in every stabilisation run, that is $\cfg{S_c}{I_0}{0} \ustar \cfg{S_1}{\emptyset}{0}$ during initialisation and $\cfg{S'}{I'}{t+1} \ustar \cfg{S_{t+1}}{\emptyset}{t+1}$ after each tick, every $\sigma \in \mathrm{dom}(S)$ is recomputed by at most one update step. Consequently a stabilisation run takes at most $|\mathrm{dom}(S)|$ update steps. This guarantees that no intermediate inconsistent states are possible, making it possible to prove more interesting invariants. For the update rules we will also prove \textit{productivity}, i.e. each step evaluates to a value in finite time.
+We aim to prove \textit{Glitch-Freedom}: in every stabilisation run, that is $\cfg{S_c}{I_0}{0} \ustar \cfg{S_1}{\emptyset}{0}$ during initialisation and $\cfg{S'}{I'}{t+1} \ustar \cfg{S_{t+1}}{\emptyset}{t+1}$ after each tick, every $\sigma \in \mathrm{dom}(S)$ is recomputed by at most one update step. Consequently a stabilisation run takes at most $|\mathrm{dom}(S)|$ update steps. This guarantees that no intermediate inconsistent states are possible, making it possible to prove more interesting invariants. For the update rules we will also prove  \textit{productivity}, i.e. each step evaluates to a value in finite time. Finally, we show that the graph construction terminates.
 
 \input{glitch-freedom}
 \input{productivity}

@@ -1,5 +1,8 @@
 # uigen
 
+Try the [online demo](https://uigen.chezgab.ch). The `web` branch contains the
+browser version of uigen and the demo website.
+
 Run a UI program from a file. At startup, the interpreter shows how to enter
 each event on standard error. An event with no required payload is shown as
 `increment`. An event that takes an integer is shown as `reading=<Int>`, where
