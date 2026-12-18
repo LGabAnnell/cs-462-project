@@ -108,7 +108,7 @@ printf 'reading=4 capture\nreading=5\ncapture=()\n' | "$exe" "$tmpdir/snapshot.u
 <span>5</span>' ] || fail 'same-tick snapshot and suppression'
 [ "$(cat "$tmpdir/err")" = 'reading=<Int>
 capture' ] || fail 'snapshot events'
-printf 'event e : Unit let f = fn (u : Unit) -> button "x" e render f ()\n' | "$exe" >"$tmpdir/out" || fail 'lambda captures event'
+printf 'event e : Unit let f = fn (u : Unit) -> button "x" e render f ()\n' | "$exe" >"$tmpdir/out" 2>"$tmpdir/err" || fail 'lambda captures event'
 grep -Fq '<button data-on="e">x</button>' "$tmpdir/out" || fail 'captured event button'
 printf 'render text "a\\rb"\n' | "$exe" >"$tmpdir/out" || fail 'carriage return'
 grep -Fq '<span>a&#13;b</span>' "$tmpdir/out" || fail 'carriage return escaping'
