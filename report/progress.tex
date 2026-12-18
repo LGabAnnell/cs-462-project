@@ -5,9 +5,10 @@
 \usepackage{listings}
 \usepackage{amsmath}
 \usepackage{amssymb}
+\usepackage{tikz}
 
 \title{
-  Check-in 3: Progress Report
+  Final Progress Report
 }
 \author{
   Gabriel Annell - 404 998\\
@@ -20,14 +21,15 @@
 \maketitle
 
 \medskip
-\noindent\textbf{Vision.} The project consists of designing a functional language based on simply-typed lambda calculus for generating reactive UI. We aim to build an interpreter that outputs HTML given an initial program that can include reactive values. After the first run, the interpreter awaits for the user to input an event, and the output is changed accordingly. We wish to prove that our semantics don't recompute the same node more than once (glitch-freedom), that every update finishes in a finite number of steps (productivity) and that the same holds for construction.
+\noindent\textbf{Vision.} We propose a formal definition and implementation of a simply typed function language for reactive user interface (UI) generation, meant to be passed to an LLM and then displayed in HTML. The language features some built-in functions for UI elements as well as reactive semantics for UI updates. We wish to prove that our semantics don't recompute the same node more than once (glitch-freedom), that every update terminates (productivity) and that the same holds for construction.
 
 \medskip
-\noindent\textbf{Summary of progress.} Since the second check-in we have more or less completed the project. We have 
+\noindent\textbf{Summary of progress.} We have accomplished the following: 
 \begin{itemize}
-	\item formally defined semantics for both graph construction and updates,
-	\item given type judgement rules for type-checking initial programs,
-	\item added proofs for \textit{glitch-freedom} and \textit{productivity},
+  \item language syntax and core lambda calculus semantics
+	\item semantics for both graph construction and updates
+	\item types and judgement rules
+	\item pen-and-paper proofs for \textit{glitch-freedom}, \textit{productivity} and \textit{construction termination}
 	\item implemented a compiler and runtime for the language
 \end{itemize}
 
@@ -39,27 +41,66 @@
 \item Language semantics
 \item Type system
 \item Scoping proofs
-\item Proofs
+\item Glitch-freedom and productivity proofs
 \end{itemize}
 
 \item Gabriel Annell
 \begin{itemize}
 	\item Implemented compiler + runtime following the specifications
+  \item Construction termination proof
 \end{itemize}
 
 \end{itemize}
 \medskip
-\noindent\textbf{Productivity analysis.} For this check-in we have provided the proofs for \textit{glitch-freedom} and \textit{productivity}, and we have implemented type-checking and a runtime for the language.
+\noindent\textbf{Productivity analysis.} We were able to accomplish all the main goals we set out to accomplish. We defined the syntax and semantics for our language, implemented the interpreter and runtime and proved glitch-freedom and termination for both updates and graph construction. We did not have the time to consider dynamic graph updates, which we expected.
 
 \medskip
-\noindent\textbf{Self-assessment.} Our grade for this phase would be satisfactory-good, as we were able to produce almost all proofs (missing \textit{progress} for construction) and a full implementation of the language.
+\noindent\textbf{Self-assessment.} Our final self-assessed grade would be good-excellent, since we were able to complete the main scope of our project and proved termination (not only type soundness).
 
 \medskip
-\noindent\textbf{Goals for the next phase.}
+\noindent\textbf{Possible next steps and open questions.}
 \begin{itemize}
-\item Satisfactory: complete the implementation of the interpreter and prove glitch-freedom
-\item Good: in addition, prove termination of construction rules.
-\item Excellent: do all of the above and find other interesting properties to prove, or add the possibility to add/remove nodes of the graph in a reactive manner (define semantics and redo proofs).
+  \item\textbf{Graph evaluation determinism: } We have proved glitch-freedom, i.e. that every node can only be executed once. We do not however guarantee that nodes are always evaluated in the same order. If we look at a graph like the following one, according to our rules there are two possible execution orders:
+\begin{itemize}
+	\item $A \rightarrow B \rightarrow C \rightarrow D$
+	\item $A \rightarrow C \rightarrow B \rightarrow D$
 \end{itemize}
+\begin{center}
+	\begin{tikzpicture}[
+		node/.style={circle, draw, minimum size=8mm},
+		>=stealth,
+		->,
+		thick
+		]
+		\node[node] (A) at (0, 2)   {$A$};
+		\node[node] (B) at (-1, 1)  {$B$};
+		\node[node] (C) at (1, 1)   {$C$};
+		\node[node] (D) at (0, 0)   {$D$};
+		
+		\draw (A) -- (B);
+		\draw (A) -- (C);
+		\draw (B) -- (D);
+		\draw (C) -- (D);
+	\end{tikzpicture}
+\end{center}
+
+In a context were data only flows through the nodes, this does not matter, but it creates uncertainty about outcomes in a stateful program.
+
+\item\textbf{Dynamic graph construction}
+In our current semantics, the graph can never change after initial construction. This simplifies proofs, however in a UI context it puts strict limitations on what can be done. For example, it is not possible to create a simple to-do-list that would allow adding or removing elements.
+
+To keep our current guarantees about glitch-freedom and productivity, the semantics need extensions and proofs would need to be revisited.
+
+\item\textbf{Incremental rendering and graph evaluation optimizations}
+While our update semantics only apply to the set of dirty nodes on each tick, there are still operations that traverse the whole graph on every tick.
+\begin{enumerate}
+	\item $clear(S)$ checks all nodes in the graph to do a reset
+	\item the $render$ function reconstructs the whole HTML tree on each update
+\end{enumerate}
+
+\end{itemize}
+
+\medskip
+\noindent\textbf{Generative AI disclosure.} Generative AI was used for research, code generation, \LaTeX \space commands, filling in simple lemmas and trying to make sure what is written is sane.
 
 \end{document}
